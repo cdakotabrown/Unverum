@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Threading;
@@ -166,6 +167,8 @@ namespace Unverum
                 {
                     try
                     {
+                        // SharpCompress won't create the folder it extracts into
+                        Directory.CreateDirectory(ArchiveDestination);
                         var options = new ExtractionOptions() { ExtractFullPath = true, Overwrite = true };
                         if (Path.GetExtension(_ArchiveSource).Equals(".7z", StringComparison.InvariantCultureIgnoreCase))
                         {
@@ -195,10 +198,13 @@ namespace Unverum
                     }
                     catch (Exception e)
                     {
+                        Global.logger.WriteLine($"Couldn't extract {fileName}: {e}", LoggerType.Error);
                         MessageBox.Show($"Couldn't extract {fileName}: {e.Message}", "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 }
-                // Check if folder output folder exists, if not nothing was extracted
+                // Nothing extracted: don't leave an empty mod folder behind
+                if (Directory.Exists(ArchiveDestination) && !Directory.EnumerateFileSystemEntries(ArchiveDestination).Any())
+                    Directory.Delete(ArchiveDestination);
                 if (!Directory.Exists(ArchiveDestination))
                 {
                     MessageBox.Show($"Didn't extract {fileName} due to improper format", "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);

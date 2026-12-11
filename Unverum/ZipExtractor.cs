@@ -18,6 +18,7 @@ namespace Unverum
         public async Task ExtractPackageAsync(string sourceFilePath, string destDirPath,
             IProgress<double> progress = null, CancellationToken cancellationToken = default)
         {
+            Directory.CreateDirectory(destDirPath);
             try
             {
                 using (var archive = SevenZipArchive.OpenArchive(sourceFilePath))
