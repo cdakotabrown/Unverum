@@ -7,16 +7,29 @@ namespace Unverum.Tests
     /// <summary>Net behaviour against a local HttpListener, so these run offline and deterministically.</summary>
     public class NetTests : IDisposable
     {
-        private readonly HttpListener listener = new();
+        private HttpListener listener;
         private readonly string baseUrl;
         private int hits;
 
         public NetTests()
         {
-            var port = Random.Shared.Next(40000, 60000);
-            baseUrl = $"http://localhost:{port}/";
-            listener.Prefixes.Add(baseUrl);
-            listener.Start();
+            // Random ports can collide with something already listening (or another test run); try a few
+            for (int attempt = 0; ; attempt++)
+            {
+                var url = $"http://localhost:{Random.Shared.Next(40000, 60000)}/";
+                listener = new HttpListener();
+                listener.Prefixes.Add(url);
+                try
+                {
+                    listener.Start();
+                    baseUrl = url;
+                    return;
+                }
+                catch (HttpListenerException) when (attempt < 20)
+                {
+                    listener.Close();
+                }
+            }
         }
 
         public void Dispose() => listener.Close();
