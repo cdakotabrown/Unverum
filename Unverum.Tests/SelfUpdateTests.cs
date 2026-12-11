@@ -63,7 +63,7 @@ namespace Unverum.Tests
             Directory.CreateDirectory(dest);
             try
             {
-                await new ZipExtractor().ExtractPackageAsync(zip, dest);
+                await new ZipExtractor().ExtractPackageAsync(zip, dest, cancellationToken: TestContext.Current.CancellationToken);
                 Assert.True(File.Exists(Path.Combine(dest, "Unverum.exe")));
                 Assert.True(File.Exists(Path.Combine(dest, "Dependencies", "tool.txt")));
             }
@@ -80,7 +80,7 @@ namespace Unverum.Tests
         [Fact]
         public async Task LatestReleaseHasAnUpdatePackage()
         {
-            var release = await Net.GetJsonAsync<GitHubRelease>(AutoUpdater.ReleasesUrl);
+            var release = await Net.GetJsonAsync<GitHubRelease>(AutoUpdater.ReleasesUrl, TestContext.Current.CancellationToken);
             Assert.Matches(@"^v\d+\.\d+\.\d+", release.TagName);
             Assert.Contains(release.Assets, a => a.Name.StartsWith("Unverum") && a.Name.EndsWith(".zip"));
         }

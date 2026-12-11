@@ -43,7 +43,7 @@ namespace Unverum.Tests
         public async Task RetriesTransientErrorsThenSucceeds()
         {
             Serve(n => n < 3 ? (504, "gateway timeout") : (200, "ok"));
-            var body = await Net.GetStringAsync(baseUrl + "x");
+            var body = await Net.GetStringAsync(baseUrl + "x", TestContext.Current.CancellationToken);
             Assert.Equal("ok", body);
             Assert.Equal(3, hits);
         }
@@ -52,7 +52,7 @@ namespace Unverum.Tests
         public async Task DoesNotRetryClientErrors()
         {
             Serve(_ => (400, "{\"_sErrorCode\":\"NO_SUCH_RECORD\"}"));
-            var e = await Assert.ThrowsAsync<HttpStatusException>(() => Net.GetStringAsync(baseUrl + "x"));
+            var e = await Assert.ThrowsAsync<HttpStatusException>(() => Net.GetStringAsync(baseUrl + "x", TestContext.Current.CancellationToken));
             Assert.Equal(HttpStatusCode.BadRequest, e.StatusCode);
             Assert.Contains("NO_SUCH_RECORD", e.Body);
             Assert.Equal(1, hits);
@@ -62,7 +62,7 @@ namespace Unverum.Tests
         public async Task GivesUpAfterMaxAttempts()
         {
             Serve(_ => (503, "down"));
-            await Assert.ThrowsAsync<HttpStatusException>(() => Net.GetStringAsync(baseUrl + "x", attempts: 2));
+            await Assert.ThrowsAsync<HttpStatusException>(() => Net.GetStringAsync(baseUrl + "x", TestContext.Current.CancellationToken, attempts: 2));
             Assert.Equal(2, hits);
         }
 
@@ -71,7 +71,7 @@ namespace Unverum.Tests
         {
             Serve(_ => (404, "<html>not found</html>"));
             var dest = Path.Combine(Path.GetTempPath(), $"unverum-test-{Guid.NewGuid():N}.zip");
-            await Assert.ThrowsAsync<HttpStatusException>(() => Net.DownloadFileAsync(baseUrl + "file.zip", dest, "file.zip"));
+            await Assert.ThrowsAsync<HttpStatusException>(() => Net.DownloadFileAsync(baseUrl + "file.zip", dest, "file.zip", cancellationToken: TestContext.Current.CancellationToken));
             Assert.False(File.Exists(dest));
         }
 
@@ -83,7 +83,7 @@ namespace Unverum.Tests
             var dest = Path.Combine(Path.GetTempPath(), $"unverum-test-{Guid.NewGuid():N}.bin");
             try
             {
-                await Net.DownloadFileAsync(baseUrl + "file.bin", dest, "file.bin");
+                await Net.DownloadFileAsync(baseUrl + "file.bin", dest, "file.bin", cancellationToken: TestContext.Current.CancellationToken);
                 Assert.Equal(payload.Length, new FileInfo(dest).Length);
             }
             finally

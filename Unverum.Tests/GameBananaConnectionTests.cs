@@ -7,7 +7,7 @@ namespace Unverum.Tests
 {
     /// <summary>
     /// Live checks that every GameBanana endpoint Unverum uses still answers in the shape we parse.
-    /// Needs internet. Skip with: dotnet test --filter "Category!=Live"
+    /// Needs internet. Skip with: dotnet test -- --filter-not-trait "Category=Live"
     /// </summary>
     [Trait("Category", "Live")]
     public class GameBananaConnectionTests
@@ -69,7 +69,7 @@ namespace Unverum.Tests
             var id = (await FetchFeed()).First().Link.Segments[2].TrimEnd('/');
             var item = await Net.GetJsonAsync<GameBananaAPIV4>(
                 $"https://gamebanana.com/apiv6/Mod/{id}?_csvProperties=_sName,_aGame,_sProfileUrl,_aPreviewMedia,_sDescription,_aSubmitter," +
-                "_aCategory,_aSuperCategory,_aFiles,_tsDateUpdated,_aAlternateFileSources,_bHasUpdates,_aLatestUpdates");
+                "_aCategory,_aSuperCategory,_aFiles,_tsDateUpdated,_aAlternateFileSources,_bHasUpdates,_aLatestUpdates", TestContext.Current.CancellationToken);
             Assert.False(string.IsNullOrEmpty(item.Title));
             Assert.NotNull(item.Owner);
         }
@@ -95,7 +95,7 @@ namespace Unverum.Tests
             var dest = Path.Combine(Path.GetTempPath(), $"unverum-live-{Guid.NewGuid():N}");
             try
             {
-                await Net.DownloadFileAsync(file.DownloadUrl, dest, file.FileName);
+                await Net.DownloadFileAsync(file.DownloadUrl, dest, file.FileName, cancellationToken: TestContext.Current.CancellationToken);
                 Assert.Equal(file.Filesize, new FileInfo(dest).Length);
             }
             finally

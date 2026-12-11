@@ -205,14 +205,14 @@ namespace Unverum.Tests
         {
             var url = FeedGenerator.GenerateUrl(1, GameFilter.DBFZ, TypeFilter.Mods, FeedFilter.Recent, new GameBananaCategory { ID = null },
                 new GameBananaCategory { ID = null }, 20, false, null, false, false);
-            var records = await Net.GetJsonAsync<List<GameBananaRecord>>(url);
+            var records = await Net.GetJsonAsync<List<GameBananaRecord>>(url, TestContext.Current.CancellationToken);
             var record = records.First(r => r.AllFiles?.Count > 0);
             var file = record.AllFiles[0];
             var modId = record.Link.Segments[2].TrimEnd('/');
 
             var request = OneClickRequest.Parse($"unverum:{file.DownloadUrl},Mod,{modId}");
             Assert.NotNull(request);
-            var item = await Net.GetJsonAsync<GameBananaAPIV4>(request.MetadataUrl);
+            var item = await Net.GetJsonAsync<GameBananaAPIV4>(request.MetadataUrl, TestContext.Current.CancellationToken);
             var found = request.FindFile(item.Files);
             Assert.NotNull(found);
             Assert.Equal(file.FileName, found.FileName);
