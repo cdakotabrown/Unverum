@@ -16,6 +16,7 @@ Unverum downloads, installs, updates and manages mods for Unreal Engine 4 anime 
 - Build checks that it's working in the right folders before clearing them.
 - UE4SS is updated to v4.0.0, and Blueprint (LogicMods) mods now switch on the UE4SS loader they need.
 - Updates to Unverum itself come from this repo's [releases](https://github.com/cdakotabrown/Unverum/releases).
+- Faster in general: the mod list refreshes quicker, Mod Browser images are smaller and cached, and Build links large mod files into the game instead of copying them when both are on the same drive.
 - Runs on .NET 10, with updated libraries.
 
 ## Supported Games
