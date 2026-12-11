@@ -60,7 +60,7 @@ namespace Unverum
         {
             InitializeComponent();
             PopulateGameBoxes();
-            Global.logger = new Logger(ConsoleWindow);
+            Global.logger = new Logger(ConsoleWindow, Path.Combine(Global.assemblyLocation, "Logs"));
             Global.config = new();
 
             // Get Version Number

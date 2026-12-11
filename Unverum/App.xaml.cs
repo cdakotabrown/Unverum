@@ -75,6 +75,7 @@ namespace Unverum
         }
         private static void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
+            Global.logger?.WriteLine($"Unhandled exception: {e.Exception}", LoggerType.Error);
             MessageBox.Show($"Unhandled exception occurred:\n{e.Exception.Message}\n\nInner Exception:\n{e.Exception.InnerException}" +
                 $"\n\nStack Trace:\n{e.Exception.StackTrace}", "Error", MessageBoxButton.OK,
                              MessageBoxImage.Error);
