@@ -13,6 +13,9 @@ Unverum is a mod manager that downloads, installs, updates and manages mods for 
 - **More reliable downloads.** Stalled downloads time out instead of hanging forever, interrupted downloads restart automatically, and size mismatches are detected.
 - **Faster Mod Browser startup.** Categories load in parallel instead of 45+ requests one after another.
 - **Clearer error messages** ("couldn't connect", "GameBanana's servers are having trouble", "rate limited") instead of raw exceptions.
+- **No more double-clicks into broken states.** Setup, Build, Update and game switching can't overlap, and the controls always come back afterwards, even after an error. Launch stays disabled until the game is actually set up.
+- **Mod Browser fixes.** Slow responses can no longer overwrite newer results, filters can't get stuck, and the image viewer no longer crashes on mods without images.
+- **Safer 1-click installs and dialogs.** Malformed 1-click links are rejected cleanly, progress windows always close, and a second copy of Unverum exits properly instead of lingering in the background.
 - **Runs on .NET 10** (the original targets .NET 6, which is out of support), with updated dependencies including a SharpCompress version without known vulnerabilities.
 
 > **Note:** Unverum's built-in self-updater still checks the *original* Unverum release on GameBanana. If it offers to update, choosing **No** keeps this fork's fixes.
