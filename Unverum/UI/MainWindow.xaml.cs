@@ -1371,28 +1371,6 @@ namespace Unverum
             ApplyBrowserView();
             LoadBrowserCategories();
         }
-        // Fetch every page of one game's categories for one type (Mod/Wip/Sound)
-        internal static async Task<List<GameBananaCategory>> FetchCategories(string gameID, string type)
-        {
-            var requestUrl = $"https://gamebanana.com/apiv4/{type}Category/ByGame?_aGameRowIds[]={gameID}&_sRecordSchema=Custom" +
-                "&_csvProperties=_idRow,_sName,_sProfileUrl,_sIconUrl,_idParentCategoryRow&_nPerpage=50";
-            var categories = new List<GameBananaCategory>();
-            double totalPages = 1;
-            for (int page = 1; page <= totalPages; page++)
-            {
-                using var response = await Net.GetAsync(page == 1 ? requestUrl : $"{requestUrl}&_nPage={page}");
-                // apiv4 returns numbers as strings
-                var responseString = Regex.Replace(await response.Content.ReadAsStringAsync(), @"""(\d+)""", @"$1");
-                if (page == 1)
-                {
-                    var numRecords = response.GetHeader("X-GbApi-Metadata_nRecordCount");
-                    if (numRecords != -1)
-                        totalPages = Math.Ceiling(numRecords / 50);
-                }
-                categories.AddRange(JsonSerializer.Deserialize<List<GameBananaCategory>>(responseString) ?? new());
-            }
-            return categories;
-        }
         private async void LoadBrowserCategories()
         {
             // Initialize categories and games
@@ -1406,7 +1384,7 @@ namespace Unverum
                 await gate.WaitAsync();
                 try
                 {
-                    return (job.gameIndex, job.typeIndex, categories: await FetchCategories(job.gameID, job.type));
+                    return (job.gameIndex, job.typeIndex, categories: await CategoryService.FetchCategories(job.gameID, job.type));
                 }
                 finally
                 {

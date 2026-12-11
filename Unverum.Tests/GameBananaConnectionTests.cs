@@ -43,8 +43,23 @@ namespace Unverum.Tests
         [Fact]
         public async Task BrowserCategoriesLoad()
         {
-            var categories = await MainWindow.FetchCategories(DBFZ, "Mod");
+            var categories = await CategoryService.FetchCategories(DBFZ, "Mod");
             Assert.NotEmpty(categories);
+            Assert.Contains(categories, c => c.RootID == 0);
+        }
+
+        [Fact]
+        public async Task NewerCategoryApiFallbackMatchesOldApi()
+        {
+            // If apiv4 is ever retired, apiv11 must produce the same top-level categories and parent links
+            var v4 = await CategoryService.FetchV4(DBFZ, "Mod");
+            var v11 = await CategoryService.FetchV11(DBFZ, "Mod");
+            Assert.NotEmpty(v11);
+            var v4Top = v4.Where(c => c.RootID == 0).Select(c => c.ID).ToHashSet();
+            var v11Top = v11.Where(c => c.RootID == 0).Select(c => c.ID).ToHashSet();
+            Assert.True(v4Top.SetEquals(v11Top), $"top-level differ: v4 {v4Top.Count}, v11 {v11Top.Count}");
+            Assert.All(v11.Where(c => c.RootID != 0), c => Assert.Contains(c.RootID, v11Top));
+            Assert.All(v11, c => Assert.False(c.HasIcon));
         }
 
         [Fact]
