@@ -20,25 +20,39 @@ namespace Unverum
         {
             try
             {
+                // Refuse to wipe anything that isn't a ~mods folder (e.g. a stale path after the game moved)
+                if (!BuildPathGuard.IsModsFolder(path))
+                {
+                    Global.logger.WriteLine($"Refusing to build: \"{path}\" doesn't look like a game's Content\\Paks\\~mods folder. " +
+                        "Run Setup again for this game.", LoggerType.Error);
+                    return false;
+                }
                 // Delete everything in mods folder
-                Directory.Delete(path, true);
+                if (Directory.Exists(path))
+                    Directory.Delete(path, true);
                 Directory.CreateDirectory(path);
                 // Delete everything in SZModLib Mods folder
                 if (Global.config.CurrentGame.Equals("Dragon Ball Sparking! ZERO", StringComparison.InvariantCultureIgnoreCase))
                 {
                     var modLibPath = $"{Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(path)))}{Global.s}Mods";
-                    if (Directory.Exists(modLibPath))
+                    if (Directory.Exists(modLibPath) && BuildPathGuard.IsProjectModsFolder(modLibPath, path))
                         Directory.Delete(modLibPath, true);
                 }
                 // Delete everything in patches folder for Switch games
                 if (!String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].PatchesFolder))
                 {
+                    if (!BuildPathGuard.IsSwitchPatchesFolder(Global.config.Configs[Global.config.CurrentGame].PatchesFolder))
+                    {
+                        Global.logger.WriteLine($"Refusing to build: patches folder \"{Global.config.Configs[Global.config.CurrentGame].PatchesFolder}\" " +
+                            "isn't an Unverum Mods\\exefs folder. Run Setup again for this game.", LoggerType.Error);
+                        return false;
+                    }
                     if (Directory.Exists(Global.config.Configs[Global.config.CurrentGame].PatchesFolder))
                         Directory.Delete(Global.config.Configs[Global.config.CurrentGame].PatchesFolder, true);
                     Directory.CreateDirectory(Global.config.Configs[Global.config.CurrentGame].PatchesFolder);
                     // Delete sound folder in romfs if it exists
                     var SwitchSound = Global.config.Configs[Global.config.CurrentGame].PatchesFolder.Replace("exefs", $"romfs{Global.s}Project{Global.s}Content{Global.s}Sound");
-                    if (Directory.Exists(SwitchSound))
+                    if (Directory.Exists(SwitchSound) && BuildPathGuard.IsSwitchSoundFolder(SwitchSound))
                         Directory.Delete(SwitchSound, true);
                 }
                 // Reset movies and splash folder
@@ -53,15 +67,15 @@ namespace Unverum
                 var Win64Folder = $"{Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(path)))}{Global.s}Binaries{Global.s}Win64";
                 var ue4ssModsFolder = $"{Win64Folder}{Global.s}Mods";
                 List<string> ue4ssFiles = new() { "opengl32.dll", "patternsleuth_bind.dll", "ue4ss.dll", "UE4SS-settings.ini", "dwmapi.dll" };
-                foreach (var ue4ssFile in ue4ssFiles) 
+                foreach (var ue4ssFile in BuildPathGuard.IsWin64Folder(Win64Folder) ? ue4ssFiles : new List<string>())
                 {
                     var file = $"{Win64Folder}{Global.s}{ue4ssFile}";
                     if (File.Exists(file))
                         File.Delete(file);
                 }
-                if (Directory.Exists(ue4ssModsFolder))
+                if (Directory.Exists(ue4ssModsFolder) && BuildPathGuard.IsUe4ssModsFolder(ue4ssModsFolder))
                     Directory.Delete(ue4ssModsFolder, true);
-                if (Directory.Exists(LogicModsFolder))
+                if (Directory.Exists(LogicModsFolder) && BuildPathGuard.IsLogicModsFolder(LogicModsFolder))
                     Directory.Delete(LogicModsFolder, true);
                 Global.logger.WriteLine("Restored folders", LoggerType.Info);
             }
