@@ -119,7 +119,7 @@ namespace Unverum
                     feed[requestUrl] = CurrentFeed;
             }
         }
-        private static string GenerateUrl(int page, GameFilter game, TypeFilter type, FeedFilter filter, GameBananaCategory category, GameBananaCategory subcategory, int perPage, bool nsfw, string search, bool zs, bool colorz)
+        internal static string GenerateUrl(int page, GameFilter game, TypeFilter type, FeedFilter filter, GameBananaCategory category, GameBananaCategory subcategory, int perPage, bool nsfw, string search, bool zs, bool colorz)
         {
             // Base
             var url = "https://gamebanana.com/apiv6/";

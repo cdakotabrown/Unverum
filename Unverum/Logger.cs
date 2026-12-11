@@ -19,6 +19,9 @@ namespace Unverum
     public class Logger
     {
         RichTextBox outputWindow;
+        /// <summary>Raised for every line written; lets tests (and anything headless) observe the log.</summary>
+        public event Action<string, LoggerType> LineWritten;
+        /// <param name="textBox">The UI log box, or null to log without a window (tests).</param>
         public Logger(RichTextBox textBox)
         {
             outputWindow = textBox;
@@ -43,6 +46,9 @@ namespace Unverum
                     header = "ERROR";
                     break;
             }
+            LineWritten?.Invoke(text, type);
+            if (outputWindow == null || Application.Current == null)
+                return;
             // Call on UI thread
             Application.Current.Dispatcher.Invoke(() =>
             {

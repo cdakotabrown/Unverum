@@ -1446,7 +1446,7 @@ namespace Unverum
             BrowserMessage.Text = message;
         }
         // Fetch every page of one game's categories for one type (Mod/Wip/Sound)
-        private static async Task<List<GameBananaCategory>> FetchCategories(string gameID, string type)
+        internal static async Task<List<GameBananaCategory>> FetchCategories(string gameID, string type)
         {
             var requestUrl = $"https://gamebanana.com/apiv4/{type}Category/ByGame?_aGameRowIds[]={gameID}&_sRecordSchema=Custom" +
                 "&_csvProperties=_idRow,_sName,_sProfileUrl,_sIconUrl,_idParentCategoryRow&_nPerpage=50";

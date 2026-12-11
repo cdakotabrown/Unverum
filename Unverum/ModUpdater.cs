@@ -153,7 +153,7 @@ namespace Unverum
             return results;
         }
 
-        private static async Task<Dictionary<(string, int), GameBananaAPIV4>> FetchBatch(string type, List<int> ids,
+        internal static async Task<Dictionary<(string, int), GameBananaAPIV4>> FetchBatch(string type, List<int> ids,
             Dictionary<(string, int), string> names, CancellationToken cancellationToken)
         {
             var results = new Dictionary<(string, int), GameBananaAPIV4>();
@@ -194,7 +194,7 @@ namespace Unverum
         }
 
         // GameBanana error body: {"_aErrorData":{"_csvRowIds":{"_sErrorCode":"NO_SUCH_RECORD","_sErrorMessage":"Record Mod.123 doesn't exist"}}}
-        private static bool TryGetMissingRecord(string body, string type, out int id)
+        internal static bool TryGetMissingRecord(string body, string type, out int id)
         {
             id = 0;
             if (string.IsNullOrEmpty(body) || !body.Contains("NO_SUCH_RECORD"))
