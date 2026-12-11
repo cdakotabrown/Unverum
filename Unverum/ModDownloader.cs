@@ -27,7 +27,6 @@ namespace Unverum
         private string fileDescription;
         private bool cancelled;
         private bool downloadAll;
-        private HttpClient client = new();
         private CancellationTokenSource cancellationToken = new();
         private GameBananaAPIV4 response = new();
         private ProgressBox progressBox;
@@ -108,15 +107,20 @@ namespace Unverum
         {
             try
             {
-                string responseString = await client.GetStringAsync(URL);
-                response = JsonSerializer.Deserialize<GameBananaAPIV4>(responseString);
-                fileName = response.Files.Where(x => x.Id == DL_ID).ToArray()[0].FileName;
-                fileDescription = response.Files.Where(x => x.Id == DL_ID).ToArray()[0].Description;
+                response = await Net.GetJsonAsync<GameBananaAPIV4>(URL);
+                var file = response.Files?.FirstOrDefault(x => x.Id == DL_ID);
+                if (file == null)
+                {
+                    MessageBox.Show($"Couldn't find the requested file on {response.Title}'s GameBanana page. It may have been removed.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return false;
+                }
+                fileName = file.FileName;
+                fileDescription = file.Description;
                 return true;
             }
             catch (Exception e)
             {
-                MessageBox.Show($"Error while fetching data {e.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show($"Error while fetching mod info from GameBanana: {Net.Describe(e)}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
         }
@@ -351,6 +355,8 @@ namespace Unverum
         }
         private async Task DownloadFile(string uri, string fileName, Progress<DownloadProgress> progress, CancellationTokenSource cancellationToken)
         {
+            // Reset per file so one failure in a "download all" doesn't skip extracting the rest
+            cancelled = false;
             try
             {
                 // Create the downloads folder if necessary
@@ -376,11 +382,7 @@ namespace Unverum
                 progressBox.Show();
                 progressBox.Activate();
                 // Write and download the file
-                using (var fs = new FileStream(
-                    $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}", FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    await client.DownloadAsync(uri, fs, fileName, progress, cancellationToken.Token);
-                }
+                await Net.DownloadFileAsync(uri, $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}", fileName, progress, cancellationToken.Token);
                 progressBox.Close();
             }
             catch (OperationCanceledException)
@@ -402,7 +404,7 @@ namespace Unverum
                     progressBox.finished = true;
                     progressBox.Close();
                 }
-                MessageBox.Show($"Error whilst downloading {fileName}. {e.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show($"Error whilst downloading {fileName}: {Net.Describe(e)}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                 cancelled = true;
             }
         }

@@ -79,6 +79,8 @@ namespace Unverum
     }
     public class GameBananaAPIV4
     {
+        [JsonPropertyName("_idRow")]
+        public int? Id { get; set; }
         [JsonPropertyName("_sName")]
         public string Title { get; set; }
         [JsonPropertyName("_aGame")]

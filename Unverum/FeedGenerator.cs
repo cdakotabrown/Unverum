@@ -68,7 +68,6 @@ namespace Unverum
             // Remove oldest key if more than 15 pages are cached
             if (feed.Count > 15)
                 feed.Remove(feed.Aggregate((l, r) => DateTime.Compare(l.Value.TimeFetched, r.Value.TimeFetched) < 0 ? l : r).Key);
-            using (var httpClient = new HttpClient())
             {
                 var requestUrl = GenerateUrl(page, game, type, filter, category, subcategory, perPage, nsfw, search, zs, colorz);
                 if (feed.ContainsKey(requestUrl) && feed[requestUrl].IsValid)
@@ -79,7 +78,7 @@ namespace Unverum
                 CurrentFeed = new();
                 try
                 {
-                    var response = await httpClient.GetAsync(requestUrl);
+                    using var response = await Net.GetAsync(requestUrl);
                     var records = JsonSerializer.Deserialize<ObservableCollection<GameBananaRecord>>(await response.Content.ReadAsStringAsync());
                     if (game == GameFilter.DBSZ)
                     {

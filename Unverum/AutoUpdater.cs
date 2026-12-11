@@ -20,7 +20,6 @@ namespace Unverum
     public class AutoUpdater
     {
         private static ProgressBox progressBox;
-        private static HttpClient client = new HttpClient();
 
         public static async Task<bool> CheckForUnverumUpdate(CancellationTokenSource cancellationToken)
         {
@@ -30,7 +29,7 @@ namespace Unverum
             {
                 var requestUrl = $"https://api.gamebanana.com/Core/Item/Data?itemtype=Tool&itemid=7162&fields=Updates().bSubmissionHasUpdates()," +
                     $"Updates().aGetLatestUpdates(),Files().aFiles()&return_keys=1";
-                GameBananaItem response = JsonSerializer.Deserialize<GameBananaItem>(await client.GetStringAsync(requestUrl));
+                GameBananaItem response = await Net.GetJsonAsync<GameBananaItem>(requestUrl);
                 if (response == null)
                 {
                    MessageBox.Show("Error whilst checking for Unverum update: No response from GameBanana API");
@@ -57,7 +56,8 @@ namespace Unverum
                             string downloadUrl = files.ElementAt(0).Value.DownloadUrl;
                             string fileName = files.ElementAt(0).Value.FileName;
                             // Download the update
-                            await DownloadUnverum(downloadUrl, fileName, onlineVersion, new Progress<DownloadProgress>(ReportUpdateProgress), cancellationToken);
+                            if (!await DownloadUnverum(downloadUrl, fileName, onlineVersion, new Progress<DownloadProgress>(ReportUpdateProgress), cancellationToken))
+                                return false;
                             // Notify that the update is about to happen
                             MessageBox.Show($"Finished downloading {fileName}!\nUnverum will now restart.", "Notification", MessageBoxButton.OK);
                             // Update Unverum
@@ -77,11 +77,11 @@ namespace Unverum
             }
             catch (Exception e)
             {
-                Global.logger.WriteLine($"Unable to check for update... ({e.Message})", LoggerType.Error);
+                Global.logger.WriteLine($"Unable to check for Unverum update ({Net.Describe(e)})", LoggerType.Error);
             }
             return false;
         }
-        private static async Task DownloadUnverum(string uri, string fileName, string version, Progress<DownloadProgress> progress, CancellationTokenSource cancellationToken)
+        private static async Task<bool> DownloadUnverum(string uri, string fileName, string version, Progress<DownloadProgress> progress, CancellationTokenSource cancellationToken)
         {
             try
             {
@@ -103,14 +103,11 @@ namespace Unverum
                 progressBox.Show();
                 progressBox.Activate();
                 // Write and download the file
-                using (var fs = new FileStream(
-                    $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate/{fileName}", FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    await client.DownloadAsync(uri, fs, fileName, progress, cancellationToken.Token);
-                }
+                await Net.DownloadFileAsync(uri, $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate{Global.s}{fileName}", fileName, progress, cancellationToken.Token);
                 // Rename the file
                 File.Move($@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate{Global.s}{fileName}", $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate{Global.s}{version}.7z", true);
                 progressBox.Close();
+                return true;
             }
             catch (OperationCanceledException)
             {
@@ -121,16 +118,17 @@ namespace Unverum
                     progressBox.finished = true;
                     progressBox.Close();
                 }
-                return;
+                return false;
             }
             catch (Exception e)
             {
-                Console.WriteLine($"[ERROR] Error whilst downloading {fileName} {e.Message}");
                 if (progressBox != null)
                 {
                     progressBox.finished = true;
                     progressBox.Close();
                 }
+                Global.logger.WriteLine($"Error whilst downloading Unverum update {fileName} ({Net.Describe(e)})", LoggerType.Error);
+                return false;
             }
         }
         private static void ReportUpdateProgress(DownloadProgress progress)

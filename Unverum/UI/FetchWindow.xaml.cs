@@ -59,11 +59,9 @@ namespace Unverum
                 {
                     var MOD_TYPE = char.ToUpper(url.Segments[1][0]) + url.Segments[1].Substring(1, url.Segments[1].Length - 3);
                     var MOD_ID = url.Segments[2];
-                    var client = new HttpClient();
                     var requestUrl = $"https://gamebanana.com/apiv6/{MOD_TYPE}/{MOD_ID}?_csvProperties=_aSubmitter,_sDescription,_aPreviewMedia,_sProfileUrl," +
                         $"_aSuperCategory,_aCategory,_tsDateUpdated";
-                    string responseString = await client.GetStringAsync(requestUrl);
-                    var record = JsonSerializer.Deserialize<GameBananaAPIV4>(responseString);
+                    var record = await Net.GetJsonAsync<GameBananaAPIV4>(requestUrl);
                     var metadata = new Metadata();
                     metadata.submitter = record.Owner.Name;
                     metadata.description = record.Description;
@@ -81,7 +79,7 @@ namespace Unverum
                 }
                 catch (Exception ex)
                 {
-                    Global.logger.WriteLine(ex.Message, LoggerType.Error);
+                    Global.logger.WriteLine($"Couldn't fetch metadata from GameBanana: {Net.Describe(ex)}", LoggerType.Error);
                 }
             }
             else

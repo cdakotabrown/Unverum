@@ -20,149 +20,95 @@ namespace Unverum
     {
         private static ProgressBox progressBox;
         private static int updateCounter;
+        // GameBanana's Multi endpoint gets slow (and returns 504s) when asked for many
+        // records at once with heavy fields like _aFiles, so keep batches small.
+        private const int BatchSize = 20;
+        private const int MaxConcurrentRequests = 3;
+        private const string MultiProperties = "_idRow,_sName,_aSubmitter,_aCategory,_aSuperCategory,_sProfileUrl,_sDescription,_bHasUpdates," +
+            "_aLatestUpdates,_aFiles,_aPreviewMedia,_aAlternateFileSources,_tsDateUpdated";
+
+        private record ModRef(string Folder, Metadata Metadata, string Type, int Id);
+
         public async static void CheckForUpdates(string path, MainWindow main)
         {
             updateCounter = 0;
-            if (!Directory.Exists(path))
+            try
             {
-                main.GameBox.IsEnabled = true;
-                main.ModGrid.IsEnabled = true;
-                main.ConfigButton.IsEnabled = true;
-                main.LaunchButton.IsEnabled = true;
-                main.OpenModsButton.IsEnabled = true;
-                main.UpdateButton.IsEnabled = true;
-                main.EditLoadoutsButton.IsEnabled = true;
-                main.LoadoutsBox.IsEnabled = true;
-                main.LauncherOptionsBox.IsEnabled = true;
-                main.ModGridSearchButton.IsEnabled = true;
-                main.Activate();
-                return;
-            }
-            var cancellationToken = new CancellationTokenSource();
-            var requestUrls = new Dictionary<string, List<string>>();
-            var mods = Directory.GetDirectories(path).Where(x => File.Exists($"{x}/mod.json")).ToList();
-            var modList = new Dictionary<string, List<string>>();
-            var urlCounts = new Dictionary<string, int>();
-            foreach (var mod in mods)
-            {
-                if (!File.Exists($"{mod}{Global.s}mod.json"))
-                    continue;
-                Metadata metadata;
-                try
+                if (!Directory.Exists(path))
+                    return;
+                var cancellationToken = new CancellationTokenSource();
+                var mods = new List<ModRef>();
+                foreach (var mod in Directory.GetDirectories(path))
                 {
-                    var metadataString = File.ReadAllText($"{mod}{Global.s}mod.json");
-                    metadata = JsonSerializer.Deserialize<Metadata>(metadataString);
+                    if (!File.Exists($"{mod}{Global.s}mod.json"))
+                        continue;
+                    Metadata metadata;
+                    try
+                    {
+                        metadata = JsonSerializer.Deserialize<Metadata>(File.ReadAllText($"{mod}{Global.s}mod.json"));
+                    }
+                    catch (Exception e)
+                    {
+                        Global.logger.WriteLine($"Error occurred while getting metadata for {mod} ({e.Message})", LoggerType.Error);
+                        continue;
+                    }
+                    var url = metadata?.homepage != null ? CreateUri(metadata.homepage.ToString()) : null;
+                    if (url == null)
+                        continue;
+                    var type = char.ToUpper(url.Segments[1][0]) + url.Segments[1].Substring(1, url.Segments[1].Length - 3);
+                    if (!int.TryParse(url.Segments[2].TrimEnd('/'), out var id) || id <= 0)
+                    {
+                        Global.logger.WriteLine($"Skipping {Path.GetFileName(mod)}, its homepage isn't a valid GameBanana link ({metadata.homepage})", LoggerType.Warning);
+                        continue;
+                    }
+                    mods.Add(new ModRef(mod, metadata, type, id));
                 }
-                catch (Exception e)
+                if (mods.Count == 0)
                 {
-                    Global.logger.WriteLine($"Error occurred while getting metadata for {mod} ({e.Message})", LoggerType.Error);
-                    continue;
-                }
-                Uri url = null;
-                if (metadata.homepage != null)
-                    url = CreateUri(metadata.homepage.ToString());
-                if (url != null)
-                {
-                    var MOD_TYPE = char.ToUpper(url.Segments[1][0]) + url.Segments[1].Substring(1, url.Segments[1].Length - 3);
-                    var MOD_ID = url.Segments[2];
-                    if (!urlCounts.ContainsKey(MOD_TYPE))
-                        urlCounts.Add(MOD_TYPE, 0);
-                    int index = urlCounts[MOD_TYPE];
-                    if (!modList.ContainsKey(MOD_TYPE))
-                        modList.Add(MOD_TYPE, new());
-                    modList[MOD_TYPE].Add(mod);
-                    if (!requestUrls.ContainsKey(MOD_TYPE))
-                        requestUrls.Add(MOD_TYPE, new string[] { $"https://gamebanana.com/apiv6/{MOD_TYPE}/Multi?_csvProperties=_sName,_aSubmitter,_aCategory,_aSuperCategory,_sProfileUrl,_sDescription,_bHasUpdates,_aLatestUpdates,_aFiles,_aPreviewMedia,_aAlternateFileSources,_tsDateUpdated&_csvRowIds=" }.ToList());
-                    else if (requestUrls[MOD_TYPE].Count == index)
-                        requestUrls[MOD_TYPE].Add($"https://gamebanana.com/apiv6/{MOD_TYPE}/Multi?_csvProperties=_sName,_aSubmitter,_aCategory,_aSuperCategory,_sProfileUrl,_sDescription,_bHasUpdates,_aLatestUpdates,_aFiles,_aPreviewMedia,_aAlternateFileSources,_tsDateUpdated&_csvRowIds=");
-                    requestUrls[MOD_TYPE][index] += $"{MOD_ID},";
-                    if (requestUrls[MOD_TYPE][index].Length > 1990)
-                        urlCounts[MOD_TYPE]++;
-                }
-            }
-            // Remove extra comma
-            foreach (var key in requestUrls.Keys)
-            {
-                var counter = 0;
-                foreach (var requestUrl in requestUrls[key].ToList())
-                {
-                    if (requestUrl.EndsWith(","))
-                        requestUrls[key][counter] = requestUrl.Substring(0, requestUrl.Length - 1);
-                    counter++;
+                    Global.logger.WriteLine("No updates available.", LoggerType.Info);
+                    return;
                 }
 
-            }
-            if (requestUrls.Count == 0)
-            {
-                Global.logger.WriteLine("No updates available.", LoggerType.Info);
-                main.GameBox.IsEnabled = true;
-                main.ModGrid.IsEnabled = true;
-                main.ConfigButton.IsEnabled = true;
-                main.LaunchButton.IsEnabled = true;
-                main.OpenModsButton.IsEnabled = true;
-                main.UpdateButton.IsEnabled = true;
-                main.EditLoadoutsButton.IsEnabled = true;
-                main.LoadoutsBox.IsEnabled = true;
-                main.ModGridSearchButton.IsEnabled = true;
-                if (!Global.config.CurrentGame.Equals("Dragon Ball FighterZ", StringComparison.InvariantCultureIgnoreCase))
-                    main.LauncherOptionsBox.IsEnabled = true;
-                return;
-            }
-            List<GameBananaAPIV4> response = new List<GameBananaAPIV4>();
-            using (var client = new HttpClient())
-            {
-                foreach (var type in requestUrls)
+                Global.logger.WriteLine($"Checking {mods.Count} mods for updates...", LoggerType.Info);
+                var results = await FetchItems(mods, cancellationToken.Token);
+
+                var failed = 0;
+                foreach (var mod in mods)
                 {
-                    foreach (var requestUrl in type.Value)
+                    if (!results.TryGetValue((mod.Type, mod.Id), out var item))
                     {
-                        var responseString = await client.GetStringAsync(requestUrl);
-                        try
-                        {
-                            var partialResponse = JsonSerializer.Deserialize<List<GameBananaAPIV4>>(responseString);
-                            response = response.Concat(partialResponse).ToList();
-                        }
-                        catch (Exception e)
-                        {
-                            Global.logger.WriteLine($"{requestUrl} {e.Message}", LoggerType.Error);
-                            main.GameBox.IsEnabled = true;
-                            main.ModGrid.IsEnabled = true;
-                            main.ConfigButton.IsEnabled = true;
-                            main.LaunchButton.IsEnabled = true;
-                            main.OpenModsButton.IsEnabled = true;
-                            main.UpdateButton.IsEnabled = true;
-                            main.EditLoadoutsButton.IsEnabled = true;
-                            main.LoadoutsBox.IsEnabled = true;
-                            main.ModGridSearchButton.IsEnabled = true;
-                            if (!Global.config.CurrentGame.Equals("Dragon Ball FighterZ", StringComparison.InvariantCultureIgnoreCase))
-                                main.LauncherOptionsBox.IsEnabled = true;
-                            return;
-                        }
+                        failed++;
+                        continue;
+                    }
+                    try
+                    {
+                        await ModUpdate(item, mod.Folder, mod.Metadata, new Progress<DownloadProgress>(ReportUpdateProgress),
+                            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken.Token));
+                    }
+                    catch (Exception e)
+                    {
+                        Global.logger.WriteLine($"Error while updating {Path.GetFileName(mod.Folder)} ({e.Message})", LoggerType.Error);
                     }
                 }
+                if (failed > 0)
+                    Global.logger.WriteLine($"Couldn't check {failed} of {mods.Count} mods for updates (see errors above).", LoggerType.Warning);
+                if (updateCounter == 0)
+                    Global.logger.WriteLine("No updates available.", LoggerType.Info);
+                else
+                    Global.logger.WriteLine("Done checking for updates!", LoggerType.Info);
             }
-            var convertedModList = new List<string>();
-            foreach (var type in modList)
-                foreach (var mod in type.Value)
-                    convertedModList.Add(mod);
-            for (int i = 0; i < convertedModList.Count; i++)
+            catch (Exception e)
             {
-                Metadata metadata;
-                try
-                {
-                    metadata = JsonSerializer.Deserialize<Metadata>(File.ReadAllText($"{convertedModList[i]}{Global.s}mod.json"));
-                }
-                catch (Exception e)
-                {
-                    Global.logger.WriteLine($"Error occurred while getting metadata for {convertedModList[i]} ({e.Message})", LoggerType.Error);
-                    continue;
-                }
-                await ModUpdate(response[i], convertedModList[i], metadata, new Progress<DownloadProgress>(ReportUpdateProgress), CancellationTokenSource.CreateLinkedTokenSource(cancellationToken.Token));
+                Global.logger.WriteLine($"Update check failed: {Net.Describe(e)}", LoggerType.Error);
             }
-            if (updateCounter == 0)
-                Global.logger.WriteLine("No updates available.", LoggerType.Info);
-            else
-                Global.logger.WriteLine("Done checking for updates!", LoggerType.Info);
+            finally
+            {
+                EnableUI(main);
+            }
+        }
 
+        private static void EnableUI(MainWindow main)
+        {
             main.GameBox.IsEnabled = true;
             main.ModGrid.IsEnabled = true;
             main.ConfigButton.IsEnabled = true;
@@ -175,6 +121,86 @@ namespace Unverum
             if (!Global.config.CurrentGame.Equals("Dragon Ball FighterZ", StringComparison.InvariantCultureIgnoreCase))
                 main.LauncherOptionsBox.IsEnabled = true;
             main.Activate();
+        }
+
+        /// <summary>
+        /// Fetch GameBanana data for every mod in small batches, a few at a time.
+        /// Results are keyed by (type, id), so a missing record can't shift data onto the wrong mod.
+        /// </summary>
+        private static async Task<Dictionary<(string, int), GameBananaAPIV4>> FetchItems(List<ModRef> mods, CancellationToken cancellationToken)
+        {
+            var results = new Dictionary<(string, int), GameBananaAPIV4>();
+            var names = mods.GroupBy(x => (x.Type, x.Id)).ToDictionary(g => g.Key, g => Path.GetFileName(g.First().Folder));
+            var batches = mods.GroupBy(x => x.Type)
+                .SelectMany(g => g.Select(x => x.Id).Distinct().Chunk(BatchSize).Select(ids => (Type: g.Key, Ids: ids.ToList())))
+                .ToList();
+            using var gate = new SemaphoreSlim(MaxConcurrentRequests);
+            var tasks = batches.Select(async batch =>
+            {
+                await gate.WaitAsync(cancellationToken);
+                try
+                {
+                    return await FetchBatch(batch.Type, batch.Ids, names, cancellationToken);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            });
+            foreach (var batchResult in await Task.WhenAll(tasks))
+                foreach (var item in batchResult)
+                    results[item.Key] = item.Value;
+            return results;
+        }
+
+        private static async Task<Dictionary<(string, int), GameBananaAPIV4>> FetchBatch(string type, List<int> ids,
+            Dictionary<(string, int), string> names, CancellationToken cancellationToken)
+        {
+            var results = new Dictionary<(string, int), GameBananaAPIV4>();
+            if (ids.Count == 0)
+                return results;
+            var url = $"https://gamebanana.com/apiv6/{type}/Multi?_csvProperties={MultiProperties}&_csvRowIds={string.Join(",", ids)}";
+            try
+            {
+                var items = await Net.GetJsonAsync<List<GameBananaAPIV4>>(url, cancellationToken, TimeSpan.FromSeconds(45));
+                foreach (var item in items ?? new())
+                    if (item?.Id != null)
+                        results[(type, item.Id.Value)] = item;
+                return results;
+            }
+            catch (HttpStatusException e) when (e.StatusCode == System.Net.HttpStatusCode.BadRequest
+                && TryGetMissingRecord(e.Body, type, out var missing) && ids.Contains(missing))
+            {
+                // One deleted/private mod makes GameBanana reject the whole batch; drop it and retry the rest
+                Global.logger.WriteLine($"{names.GetValueOrDefault((type, missing), $"{type} {missing}")} is no longer available on GameBanana, " +
+                    "skipping its update check.", LoggerType.Warning);
+                return await FetchBatch(type, ids.Where(x => x != missing).ToList(), names, cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException && ids.Count > 1)
+            {
+                // Still failing after retries: split the batch so one bad request doesn't sink every mod in it
+                var half = ids.Count / 2;
+                var first = await FetchBatch(type, ids.Take(half).ToList(), names, cancellationToken);
+                var second = await FetchBatch(type, ids.Skip(half).ToList(), names, cancellationToken);
+                foreach (var item in second)
+                    first[item.Key] = item.Value;
+                return first;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Global.logger.WriteLine($"Couldn't check {names.GetValueOrDefault((type, ids[0]), $"{type} {ids[0]}")} for updates: {Net.Describe(e)}", LoggerType.Error);
+                return results;
+            }
+        }
+
+        // GameBanana error body: {"_aErrorData":{"_csvRowIds":{"_sErrorCode":"NO_SUCH_RECORD","_sErrorMessage":"Record Mod.123 doesn't exist"}}}
+        private static bool TryGetMissingRecord(string body, string type, out int id)
+        {
+            id = 0;
+            if (string.IsNullOrEmpty(body) || !body.Contains("NO_SUCH_RECORD"))
+                return false;
+            var match = System.Text.RegularExpressions.Regex.Match(body, $@"{type}\.(\d+)");
+            return match.Success && int.TryParse(match.Groups[1].Value, out id);
         }
         private static void ReportUpdateProgress(DownloadProgress progress)
         {
@@ -191,9 +217,10 @@ namespace Unverum
         private static async Task ModUpdate(GameBananaAPIV4 item, string mod, Metadata metadata, Progress<DownloadProgress> progress, CancellationTokenSource cancellationToken)
         {
             // If lastupdate doesn't exist, add one
+            var hasUpdates = item.HasUpdates == true && item.Updates != null && item.Updates.Length > 0;
             if (metadata.lastupdate == null)
             {
-                if (item.HasUpdates != null && (bool)item.HasUpdates)
+                if (hasUpdates)
                     metadata.lastupdate = item.Updates[0].DateAdded;
                 else
                     metadata.lastupdate = new DateTime(1970, 1, 1);
@@ -201,7 +228,7 @@ namespace Unverum
                 File.WriteAllText($@"{mod}{Global.s}mod.json", metadataString);
                 return;
             }
-            if (item.HasUpdates != null && (bool)item.HasUpdates)
+            if (hasUpdates)
             {
                 var update = item.Updates[0];
                 // Compares dates of last update to current
@@ -230,7 +257,7 @@ namespace Unverum
                         return;
                     }
                     // Download the update
-                    var files = item.Files;
+                    var files = item.Files ?? new List<GameBananaItemFile>();
                     string downloadUrl = null, fileName = null;
 
                     if (files.Count > 1)
@@ -309,14 +336,8 @@ namespace Unverum
                 progressBox.Show();
                 progressBox.Activate();
                 // Write and download the file
-                using (var fs = new FileStream(
-                    $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}", FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    var client = new HttpClient();
-                    await client.DownloadAsync(uri, fs, fileName, progress, cancellationToken.Token);
-                }
+                await Net.DownloadFileAsync(uri, $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}", fileName, progress, cancellationToken.Token);
                 progressBox.Close();
-                ClearDirectory(mod);
                 await ExtractFile(fileName, mod, item);
             }
             catch (OperationCanceledException)
@@ -337,7 +358,7 @@ namespace Unverum
                     progressBox.finished = true;
                     progressBox.Close();
                 }
-                Global.logger.WriteLine($"Error whilst downloading {fileName} ({e.Message})", LoggerType.Error);
+                Global.logger.WriteLine($"Error whilst downloading {fileName} ({Net.Describe(e)}), {Path.GetFileName(mod)} was left unchanged", LoggerType.Error);
             }
         }
 
@@ -362,69 +383,71 @@ namespace Unverum
             await Task.Run(() =>
             {
                 string _ArchiveSource = $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}";
-                string ArchiveDestination = output;
-                if (File.Exists(_ArchiveSource))
+                // Extract somewhere temporary first so a corrupt archive can't wipe the installed mod
+                string staging = $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}staging-{Guid.NewGuid():N}";
+                try
                 {
-                    try
+                    if (!File.Exists(_ArchiveSource))
+                        return;
+                    Directory.CreateDirectory(staging);
+                    var options = new ExtractionOptions() { ExtractFullPath = true, Overwrite = true };
+                    if (Path.GetExtension(_ArchiveSource).Equals(".7z", StringComparison.InvariantCultureIgnoreCase))
                     {
-                        if (Path.GetExtension(_ArchiveSource).Equals(".7z", StringComparison.InvariantCultureIgnoreCase))
+                        using (var archive = SevenZipArchive.OpenArchive(_ArchiveSource))
                         {
-                            using (var archive = SevenZipArchive.OpenArchive(_ArchiveSource))
-                            {
-                                var reader = archive.ExtractAllEntries();
-                                while (reader.MoveToNextEntry())
-                                {
-                                    if (!reader.Entry.IsDirectory)
-                                        reader.WriteEntryToDirectory(ArchiveDestination, new ExtractionOptions()
-                                        {
-                                            ExtractFullPath = true,
-                                            Overwrite = true
-                                        });
-                                }
-                            }
-                        }
-                        else
-                        {
-                            using (Stream stream = File.OpenRead(_ArchiveSource))
-                            using (var reader = ReaderFactory.OpenReader(stream))
-                            {
-                                while (reader.MoveToNextEntry())
-                                {
-                                    if (!reader.Entry.IsDirectory)
-                                    {
-                                        reader.WriteEntryToDirectory(ArchiveDestination, new ExtractionOptions()
-                                        {
-                                            ExtractFullPath = true,
-                                            Overwrite = true
-                                        });
-                                    }
-                                }
-                            }
-                        }
-                        if (File.Exists($@"{output}{Global.s}mod.json"))
-                        {
-                            var metadata = JsonSerializer.Deserialize<Metadata>(File.ReadAllText($@"{output}{Global.s}mod.json"));
-                            metadata.submitter = item.Owner.Name;
-                            metadata.description = item.Description;
-                            metadata.preview = item.Image;
-                            metadata.homepage = item.Link;
-                            metadata.avi = item.Owner.Avatar;
-                            metadata.upic = item.Owner.Upic;
-                            metadata.cat = item.CategoryName;
-                            metadata.caticon = item.Category.Icon;
-                            metadata.lastupdate = item.DateUpdated;
-                            string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
-                            File.WriteAllText($@"{output}{Global.s}mod.json", metadataString);
+                            var reader = archive.ExtractAllEntries();
+                            while (reader.MoveToNextEntry())
+                                if (!reader.Entry.IsDirectory)
+                                    reader.WriteEntryToDirectory(staging, options);
                         }
                     }
-                    catch (Exception e)
+                    else
                     {
-                        Global.logger.WriteLine($"Couldn't extract {fileName}. ({e.Message})", LoggerType.Error);
+                        using (Stream stream = File.OpenRead(_ArchiveSource))
+                        using (var reader = ReaderFactory.OpenReader(stream))
+                        {
+                            while (reader.MoveToNextEntry())
+                                if (!reader.Entry.IsDirectory)
+                                    reader.WriteEntryToDirectory(staging, options);
+                        }
                     }
+                    if (!Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories).Any())
+                        throw new InvalidDataException("the archive was empty");
+                    // Extraction succeeded: replace the old files (mod.json is kept)
+                    ClearDirectory(output);
+                    foreach (var file in Directory.GetFiles(staging, "*", SearchOption.AllDirectories))
+                    {
+                        var target = Path.Combine(output, Path.GetRelativePath(staging, file));
+                        Directory.CreateDirectory(Path.GetDirectoryName(target));
+                        File.Move(file, target, true);
+                    }
+                    if (File.Exists($@"{output}{Global.s}mod.json"))
+                    {
+                        var metadata = JsonSerializer.Deserialize<Metadata>(File.ReadAllText($@"{output}{Global.s}mod.json"));
+                        metadata.submitter = item.Owner?.Name;
+                        metadata.description = item.Description;
+                        metadata.preview = item.Image;
+                        metadata.homepage = item.Link;
+                        metadata.avi = item.Owner?.Avatar;
+                        metadata.upic = item.Owner?.Upic;
+                        metadata.cat = item.CategoryName;
+                        metadata.caticon = item.Category?.Icon;
+                        metadata.lastupdate = item.DateUpdated;
+                        string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
+                        File.WriteAllText($@"{output}{Global.s}mod.json", metadataString);
+                    }
+                    Global.logger.WriteLine($"Updated {Path.GetFileName(output)}!", LoggerType.Info);
                 }
-                File.Delete(_ArchiveSource);
+                catch (Exception e)
+                {
+                    Global.logger.WriteLine($"Couldn't extract {fileName}, {Path.GetFileName(output)} was left unchanged. ({e.Message})", LoggerType.Error);
+                }
+                finally
+                {
+                    try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch { }
+                    try { File.Delete(_ArchiveSource); } catch { }
+                }
             });
-
         }
         private static Uri CreateUri(string url)
         {

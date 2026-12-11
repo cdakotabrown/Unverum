@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -1432,141 +1433,80 @@ namespace Unverum
                 ID = null
             }
         }.ToList();
+        private static string BrowserErrorText(Exception e)
+        {
+            var text = Net.Describe(e);
+            return char.ToUpper(text[0]) + text.Substring(1) + ".";
+        }
+        private void ShowBrowserError(string message)
+        {
+            LoadingBar.Visibility = Visibility.Collapsed;
+            ErrorPanel.Visibility = Visibility.Visible;
+            BrowserRefreshButton.Visibility = Visibility.Visible;
+            BrowserMessage.Text = message;
+        }
+        // Fetch every page of one game's categories for one type (Mod/Wip/Sound)
+        private static async Task<List<GameBananaCategory>> FetchCategories(string gameID, string type)
+        {
+            var requestUrl = $"https://gamebanana.com/apiv4/{type}Category/ByGame?_aGameRowIds[]={gameID}&_sRecordSchema=Custom" +
+                "&_csvProperties=_idRow,_sName,_sProfileUrl,_sIconUrl,_idParentCategoryRow&_nPerpage=50";
+            var categories = new List<GameBananaCategory>();
+            double totalPages = 1;
+            for (int page = 1; page <= totalPages; page++)
+            {
+                using var response = await Net.GetAsync(page == 1 ? requestUrl : $"{requestUrl}&_nPage={page}");
+                // apiv4 returns numbers as strings
+                var responseString = Regex.Replace(await response.Content.ReadAsStringAsync(), @"""(\d+)""", @"$1");
+                if (page == 1)
+                {
+                    var numRecords = response.GetHeader("X-GbApi-Metadata_nRecordCount");
+                    if (numRecords != -1)
+                        totalPages = Math.Ceiling(numRecords / 50);
+                }
+                categories.AddRange(JsonSerializer.Deserialize<List<GameBananaCategory>>(responseString) ?? new());
+            }
+            return categories;
+        }
         private async void InitializeBrowser()
         {
-            using (var httpClient = new HttpClient())
+            ErrorPanel.Visibility = Visibility.Collapsed;
+            // Initialize categories and games
+            var gameIDS = new string[] { "6246", "21179", "11605", "8897", "19552", "11534", "7019", "9219", "12028", "13821", "14246", "14247", "14768", "15769", "16693" };
+            var types = new string[] { "Mod", "Wip", "Sound" };
+            // Fetch all game/type combinations in parallel (a few at a time) instead of one by one
+            using var gate = new SemaphoreSlim(4);
+            var jobs = gameIDS.SelectMany((gameID, gameIndex) => types.Select((type, typeIndex) => (gameID, gameIndex, type, typeIndex))).ToList();
+            var tasks = jobs.Select(async job =>
             {
-                ErrorPanel.Visibility = Visibility.Collapsed;
-                // Initialize categories and games
-                var gameIDS = new string[] { "6246", "21179", "11605", "8897", "19552", "11534", "7019", "9219", "12028", "13821", "14246", "14247", "14768", "15769", "16693" };
-                var types = new string[] { "Mod", "Wip", "Sound" };
-                var gameCounter = 0;
-                foreach (var gameID in gameIDS)
+                await gate.WaitAsync();
+                try
                 {
-                    var counter = 0;
-                    double totalPages = 0;
-                    foreach (var type in types)
-                    {
-                        var requestUrl = $"https://gamebanana.com/apiv4/{type}Category/ByGame?_aGameRowIds[]={gameID}&_sRecordSchema=Custom" +
-                            "&_csvProperties=_idRow,_sName,_sProfileUrl,_sIconUrl,_idParentCategoryRow&_nPerpage=50";
-                        string responseString = "";
-                        try
-                        {
-                            var responseMessage = await httpClient.GetAsync(requestUrl);
-                            responseString = await responseMessage.Content.ReadAsStringAsync();
-                            responseString = Regex.Replace(responseString, @"""(\d+)""", @"$1");
-                            var numRecords = responseMessage.GetHeader("X-GbApi-Metadata_nRecordCount");
-                            if (numRecords != -1)
-                            {
-                                totalPages = Math.Ceiling(numRecords / 50);
-                            }
-                        }
-                        catch (HttpRequestException ex)
-                        {
-                            LoadingBar.Visibility = Visibility.Collapsed;
-                            ErrorPanel.Visibility = Visibility.Visible;
-                            BrowserRefreshButton.Visibility = Visibility.Visible;
-                            switch (Regex.Match(ex.Message, @"\d+").Value)
-                            {
-                                case "443":
-                                    BrowserMessage.Text = "Your internet connection is down.";
-                                    break;
-                                case "500":
-                                case "503":
-                                case "504":
-                                    BrowserMessage.Text = "GameBanana's servers are down.";
-                                    break;
-                                default:
-                                    BrowserMessage.Text = ex.Message;
-                                    break;
-                            }
-                            return;
-                        }
-                        catch (Exception ex)
-                        {
-                            LoadingBar.Visibility = Visibility.Collapsed;
-                            ErrorPanel.Visibility = Visibility.Visible;
-                            BrowserRefreshButton.Visibility = Visibility.Visible;
-                            BrowserMessage.Text = ex.Message;
-                            return;
-                        }
-                        List<GameBananaCategory> response = new();
-                        try
-                        {
-                            response = JsonSerializer.Deserialize<List<GameBananaCategory>>(responseString);
-                        }
-                        catch (Exception)
-                        {
-                            LoadingBar.Visibility = Visibility.Collapsed;
-                            ErrorPanel.Visibility = Visibility.Visible;
-                            BrowserRefreshButton.Visibility = Visibility.Visible;
-                            BrowserMessage.Text = "Uh oh! Something went wrong while deserializing the categories...";
-                            return;
-                        }
-                        if (!cats.ContainsKey((GameFilter)gameCounter))
-                            cats.Add((GameFilter)gameCounter, new Dictionary<TypeFilter, List<GameBananaCategory>>());
-                        if (!cats[(GameFilter)gameCounter].ContainsKey((TypeFilter)counter))
-                            cats[(GameFilter)gameCounter].Add((TypeFilter)counter, response);
-
-                        // Make more requests if needed
-                        if (totalPages > 1)
-                        {
-                            for (double i = 2; i <= totalPages; i++)
-                            {
-                                var requestUrlPage = $"{requestUrl}&_nPage={i}";
-                                try
-                                {
-                                    responseString = await httpClient.GetStringAsync(requestUrlPage);
-                                    responseString = Regex.Replace(responseString, @"""(\d+)""", @"$1");
-                                }
-                                catch (HttpRequestException ex)
-                                {
-                                    LoadingBar.Visibility = Visibility.Collapsed;
-                                    ErrorPanel.Visibility = Visibility.Visible;
-                                    BrowserRefreshButton.Visibility = Visibility.Visible;
-                                    switch (Regex.Match(ex.Message, @"\d+").Value)
-                                    {
-                                        case "443":
-                                            BrowserMessage.Text = "Your internet connection is down.";
-                                            break;
-                                        case "500":
-                                        case "503":
-                                        case "504":
-                                            BrowserMessage.Text = "GameBanana's servers are down.";
-                                            break;
-                                        default:
-                                            BrowserMessage.Text = ex.Message;
-                                            break;
-                                    }
-                                    return;
-                                }
-                                catch (Exception ex)
-                                {
-                                    LoadingBar.Visibility = Visibility.Collapsed;
-                                    ErrorPanel.Visibility = Visibility.Visible;
-                                    BrowserRefreshButton.Visibility = Visibility.Visible;
-                                    BrowserMessage.Text = ex.Message;
-                                    return;
-                                }
-                                try
-                                {
-                                    response = JsonSerializer.Deserialize<List<GameBananaCategory>>(responseString);
-                                }
-                                catch (Exception)
-                                {
-                                    LoadingBar.Visibility = Visibility.Collapsed;
-                                    ErrorPanel.Visibility = Visibility.Visible;
-                                    BrowserRefreshButton.Visibility = Visibility.Visible;
-                                    BrowserMessage.Text = "Uh oh! Something went wrong while deserializing the categories...";
-                                    return;
-                                }
-                                cats[(GameFilter)gameCounter][(TypeFilter)counter] = cats[(GameFilter)gameCounter][(TypeFilter)counter].Concat(response).ToList();
-                            }
-                        }
-                        counter++;
-                    }
-                    gameCounter++;
+                    return (job.gameIndex, job.typeIndex, categories: await FetchCategories(job.gameID, job.type));
                 }
+                finally
+                {
+                    gate.Release();
+                }
+            }).ToList();
+            try
+            {
+                await Task.WhenAll(tasks);
+            }
+            catch (JsonException)
+            {
+                ShowBrowserError("Uh oh! Something went wrong while deserializing the categories...");
+                return;
+            }
+            catch (Exception ex)
+            {
+                ShowBrowserError(BrowserErrorText(ex));
+                return;
+            }
+            foreach (var (gameIndex, typeIndex, categories) in tasks.Select(t => t.Result))
+            {
+                if (!cats.ContainsKey((GameFilter)gameIndex))
+                    cats.Add((GameFilter)gameIndex, new Dictionary<TypeFilter, List<GameBananaCategory>>());
+                cats[(GameFilter)gameIndex][(TypeFilter)typeIndex] = categories;
             }
             filterSelect = true;
             GameFilterBox.SelectedIndex = GameBox.SelectedIndex;
@@ -1673,25 +1613,7 @@ namespace Unverum
                 LoadingBar.Visibility = Visibility.Collapsed;
                 ErrorPanel.Visibility = Visibility.Visible;
                 BrowserRefreshButton.Visibility = Visibility.Visible;
-                if (FeedGenerator.exception.Message.Contains("JSON tokens"))
-                {
-                    BrowserMessage.Text = "Uh oh! Unverum failed to deserialize the GameBanana feed.";
-                    return;
-                }
-                switch (Regex.Match(FeedGenerator.exception.Message, @"\d+").Value)
-                {
-                    case "443":
-                        BrowserMessage.Text = "Your internet connection is down.";
-                        break;
-                    case "500":
-                    case "503":
-                    case "504":
-                        BrowserMessage.Text = "GameBanana's servers are down.";
-                        break;
-                    default:
-                        BrowserMessage.Text = FeedGenerator.exception.Message;
-                        break;
-                }
+                BrowserMessage.Text = BrowserErrorText(FeedGenerator.exception);
                 return;
             }
             if (page < FeedGenerator.CurrentFeed.TotalPages)
