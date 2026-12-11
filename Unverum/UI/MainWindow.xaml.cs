@@ -1245,8 +1245,6 @@ namespace Unverum
                 Global.logger.WriteLine($"Couldn't open up {item.Link} ({ex.Message})", LoggerType.Error);
             }
         }
-        private int imageCounter;
-        private int imageCount;
         private FlowDocument ConvertToFlowDocument(string text)
         {
             var flowDocument = new FlowDocument();
@@ -1298,45 +1296,8 @@ namespace Unverum
             var text = "";
             text += item.ConvertedText;
             DescText.Document = ConvertToFlowDocument(text);
-            ImageLeft.IsEnabled = true;
-            ImageRight.IsEnabled = true;
-            BigImageLeft.IsEnabled = true;
-            BigImageRight.IsEnabled = true;
-            imageCount = item.Media.Where(x => x.Type == "image").ToList().Count;
-            imageCounter = 0;
-            if (imageCount > 0)
-            {
-                Grid.SetColumnSpan(DescText, 1);
-                ImagePanel.Visibility = Visibility.Visible;
-                var image = new BitmapImage(new Uri($"{item.Media[imageCounter].Base}/{item.Media[imageCounter].File}"));
-                Screenshot.Source = image;
-                BigScreenshot.Source = image;
-                CaptionText.Text = item.Media[imageCounter].Caption;
-                BigCaptionText.Text = item.Media[imageCounter].Caption;
-                if (!String.IsNullOrEmpty(CaptionText.Text))
-                {
-                    BigCaptionText.Visibility = Visibility.Visible;
-                    CaptionText.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    BigCaptionText.Visibility = Visibility.Collapsed;
-                    CaptionText.Visibility = Visibility.Collapsed;
-                }
-            }
-            else
-            {
-                Grid.SetColumnSpan(DescText, 2);
-                ImagePanel.Visibility = Visibility.Collapsed;
-            }
-            if (imageCount == 1)
-            {
-                ImageLeft.IsEnabled = false;
-                ImageRight.IsEnabled = false;
-                BigImageLeft.IsEnabled = false;
-                BigImageRight.IsEnabled = false;
-            }
-
+            browser.Carousel.Load(item.Media?.Where(x => x.Type == "image"));
+            ApplyCarousel();
             DescPanel.Visibility = Visibility.Visible;
         }
         private void CloseDesc_Click(object sender, RoutedEventArgs e)
@@ -1355,80 +1316,48 @@ namespace Unverum
 
         private void ImageLeft_Click(object sender, RoutedEventArgs e)
         {
-            Button button = sender as Button;
-            var item = button.DataContext as GameBananaRecord;
-            if (--imageCounter == -1)
-                imageCounter = imageCount - 1;
-            var image = new BitmapImage(new Uri($"{item.Media[imageCounter].Base}/{item.Media[imageCounter].File}"));
-            Screenshot.Source = image;
-            CaptionText.Text = item.Media[imageCounter].Caption;
-            BigScreenshot.Source = image;
-            BigCaptionText.Text = item.Media[imageCounter].Caption;
-            if (!String.IsNullOrEmpty(CaptionText.Text))
-            {
-                BigCaptionText.Visibility = Visibility.Visible;
-                CaptionText.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                BigCaptionText.Visibility = Visibility.Collapsed;
-                CaptionText.Visibility = Visibility.Collapsed;
-            }
+            browser.Carousel.Previous();
+            ApplyCarousel();
         }
 
         private void ImageRight_Click(object sender, RoutedEventArgs e)
         {
-            Button button = sender as Button;
-            var item = button.DataContext as GameBananaRecord;
-            if (++imageCounter == imageCount)
-                imageCounter = 0;
-            var image = new BitmapImage(new Uri($"{item.Media[imageCounter].Base}/{item.Media[imageCounter].File}"));
+            browser.Carousel.Next();
+            ApplyCarousel();
+        }
+        // Copies the carousel onto the description and fullscreen image views
+        private void ApplyCarousel()
+        {
+            var carousel = browser.Carousel;
+            foreach (var button in new[] { ImageLeft, ImageRight, BigImageLeft, BigImageRight })
+                button.IsEnabled = carousel.CanNavigate;
+            if (!carousel.HasItems)
+            {
+                Grid.SetColumnSpan(DescText, 2);
+                ImagePanel.Visibility = Visibility.Collapsed;
+                MediaPanel.Visibility = Visibility.Collapsed;
+                return;
+            }
+            Grid.SetColumnSpan(DescText, 1);
+            ImagePanel.Visibility = Visibility.Visible;
+            var media = carousel.Current;
+            var image = new BitmapImage(new Uri($"{media.Base}/{media.File}"));
             Screenshot.Source = image;
-            CaptionText.Text = item.Media[imageCounter].Caption;
             BigScreenshot.Source = image;
-            BigCaptionText.Text = item.Media[imageCounter].Caption;
-            if (!String.IsNullOrEmpty(CaptionText.Text))
-            {
-                BigCaptionText.Visibility = Visibility.Visible;
-                CaptionText.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                BigCaptionText.Visibility = Visibility.Collapsed;
-                CaptionText.Visibility = Visibility.Collapsed;
-            }
+            CaptionText.Text = media.Caption;
+            BigCaptionText.Text = media.Caption;
+            var captionVisibility = String.IsNullOrEmpty(media.Caption) ? Visibility.Collapsed : Visibility.Visible;
+            CaptionText.Visibility = captionVisibility;
+            BigCaptionText.Visibility = captionVisibility;
         }
-        private static bool selected = false;
-
-        private static Dictionary<GameFilter, Dictionary<TypeFilter, List<GameBananaCategory>>> cats = new();
-
-        private static readonly List<GameBananaCategory> All = new GameBananaCategory[]
+        private readonly BrowserState browser = new();
+        private bool managerSelected => browser.ActiveTab == AppTab.Manager;
+        private void InitializeBrowser()
         {
-            new GameBananaCategory()
-            {
-                Name = "All",
-                ID = null
-            }
-        }.ToList();
-        private static readonly List<GameBananaCategory> None = new GameBananaCategory[]
-        {
-            new GameBananaCategory()
-            {
-                Name = "- - -",
-                ID = null
-            }
-        }.ToList();
-        private static string BrowserErrorText(Exception e)
-        {
-            var text = Net.Describe(e);
-            return char.ToUpper(text[0]) + text.Substring(1) + ".";
-        }
-        private void ShowBrowserError(string message)
-        {
-            LoadingBar.Visibility = Visibility.Collapsed;
-            ErrorPanel.Visibility = Visibility.Visible;
-            BrowserRefreshButton.Visibility = Visibility.Visible;
-            BrowserMessage.Text = message;
+            if (!browser.Init.TryBegin())
+                return;
+            ApplyBrowserView();
+            LoadBrowserCategories();
         }
         // Fetch every page of one game's categories for one type (Mod/Wip/Sound)
         internal static async Task<List<GameBananaCategory>> FetchCategories(string gameID, string type)
@@ -1452,9 +1381,8 @@ namespace Unverum
             }
             return categories;
         }
-        private async void InitializeBrowser()
+        private async void LoadBrowserCategories()
         {
-            ErrorPanel.Visibility = Visibility.Collapsed;
             // Initialize categories and games
             var gameIDS = new string[] { "6246", "21179", "11605", "8897", "19552", "11534", "7019", "9219", "12028", "13821", "14246", "14247", "14768", "15769", "16693" };
             var types = new string[] { "Mod", "Wip", "Sound" };
@@ -1479,287 +1407,175 @@ namespace Unverum
             }
             catch (JsonException)
             {
-                ShowBrowserError("Uh oh! Something went wrong while deserializing the categories...");
+                browser.Init.Fail("Uh oh! Something went wrong while deserializing the categories...");
+                ApplyBrowserView();
                 return;
             }
             catch (Exception ex)
             {
-                ShowBrowserError(BrowserErrorText(ex));
+                browser.Init.Fail(BrowserState.DescribeError(ex));
+                ApplyBrowserView();
                 return;
             }
             foreach (var (gameIndex, typeIndex, categories) in tasks.Select(t => t.Result))
-            {
-                if (!cats.ContainsKey((GameFilter)gameIndex))
-                    cats.Add((GameFilter)gameIndex, new Dictionary<TypeFilter, List<GameBananaCategory>>());
-                cats[(GameFilter)gameIndex][(TypeFilter)typeIndex] = categories;
-            }
-            filterSelect = true;
-            GameFilterBox.SelectedIndex = GameBox.SelectedIndex;
-            FilterBox.ItemsSource = FilterBoxList;
-            CatBox.ItemsSource = All.Concat(cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Where(x => x.RootID == 0).OrderBy(y => y.ID));
-            SubCatBox.ItemsSource = None;
-            CatBox.SelectedIndex = 0;
-            SubCatBox.SelectedIndex = 0;
-            FilterBox.SelectedIndex = 1;
-            filterSelect = false;
+                browser.Catalog.Set((GameFilter)gameIndex, (TypeFilter)typeIndex, categories);
+            browser.Init.Complete();
+            browser.Query.Initialize((GameFilter)GameBox.SelectedIndex, (TypeFilter)TypeBox.SelectedIndex, (PerPageBox.SelectedIndex + 1) * 10,
+                NSFWCheckbox.IsChecked == true, ZsJsonCheckbox.IsChecked == true, ColorZCheckbox.IsChecked == true);
+            ApplyQueryToControls();
             RefreshFilter();
-            selected = true;
+        }
+        // Discord button and DBSZ filters follow the game shown in the browser
+        private void ApplyGameButtons(int discordGame, int filtersGame)
+        {
+            DiscordButton.Visibility = discordGame != 7 ? Visibility.Visible : Visibility.Collapsed;
+            SZFilters.Visibility = filtersGame == 1 ? Visibility.Visible : Visibility.Collapsed;
         }
         private void OnBrowserTabSelected(object sender, RoutedEventArgs e)
         {
-            managerSelected = false;
-            if (GameFilterBox.SelectedIndex != 7)
-                DiscordButton.Visibility = Visibility.Visible;
-            else
-                DiscordButton.Visibility = Visibility.Collapsed;
-            if (GameFilterBox.SelectedIndex == 1)
-                SZFilters.Visibility = Visibility.Visible;
-            else
-                SZFilters.Visibility = Visibility.Collapsed;
-            if (!selected)
-            {
-                InitializeBrowser();
-                if (GameBox.SelectedIndex != 7)
-                    DiscordButton.Visibility = Visibility.Visible;
-                else
-                    DiscordButton.Visibility = Visibility.Collapsed;
-                if (GameBox.SelectedIndex == 1)
-                    SZFilters.Visibility = Visibility.Visible;
-                else
-                    SZFilters.Visibility = Visibility.Collapsed;
-            }
+            browser.ActiveTab = AppTab.Browser;
+            // Until the browser is ready its game box isn't set yet, so go by the manager's game
+            var game = browser.Init.IsReady ? (int)browser.Query.Game : GameBox.SelectedIndex;
+            ApplyGameButtons(game, game);
+            InitializeBrowser();
         }
-        bool managerSelected = true;
         private void OnManagerTabSelected(object sender, RoutedEventArgs e)
         {
-            managerSelected = true;
-            if (GameBox.SelectedIndex != 7)
-                DiscordButton.Visibility = Visibility.Visible;
-            else
-                DiscordButton.Visibility = Visibility.Collapsed;
-            if (GameFilterBox.SelectedIndex == 1)
-                SZFilters.Visibility = Visibility.Visible;
-            else
-                SZFilters.Visibility = Visibility.Collapsed;
+            browser.ActiveTab = AppTab.Manager;
+            ApplyGameButtons(GameBox.SelectedIndex, GameFilterBox.SelectedIndex);
         }
 
-        private static int page = 1;
+        private void BrowserRefresh(object sender, RoutedEventArgs e)
+        {
+            if (!browser.Init.IsReady)
+                InitializeBrowser();
+            else
+                RefreshFilter();
+        }
+        // Copies the query onto the browser controls without their change handlers firing
+        private void ApplyQueryToControls()
+        {
+            var query = browser.Query;
+            using (browser.Events.Suppress())
+            {
+                GameFilterBox.SelectedIndex = (int)query.Game;
+                TypeBox.SelectedIndex = (int)query.Type;
+                var filterList = query.SearchFilterList ? FilterBoxListWhenSearched : FilterBoxList;
+                if (!ReferenceEquals(FilterBox.ItemsSource, filterList))
+                    FilterBox.ItemsSource = filterList;
+                FilterBox.SelectedIndex = (int)query.Filter;
+                if (!ReferenceEquals(CatBox.ItemsSource, query.CategoryOptions))
+                    CatBox.ItemsSource = query.CategoryOptions;
+                CatBox.SelectedItem = query.Category;
+                if (!ReferenceEquals(SubCatBox.ItemsSource, query.SubcategoryOptions))
+                    SubCatBox.ItemsSource = query.SubcategoryOptions;
+                SubCatBox.SelectedItem = query.Subcategory;
+                PerPageBox.SelectedIndex = query.PerPage / 10 - 1;
+                NSFWCheckbox.IsChecked = query.Nsfw;
+                ZsJsonCheckbox.IsChecked = query.ExcludeZeroSpark;
+                ColorZCheckbox.IsChecked = query.ExcludeColorZ;
+                PageBox.SelectedValue = query.Page;
+                Page.Text = $"Page {query.Page}";
+                if (query.TakeSearchBarClear())
+                    SearchBar.Clear();
+            }
+        }
+        // Copies the initialization and feed states onto the browser area
+        private void ApplyBrowserView()
+        {
+            var view = browser.View;
+            LoadingBar.Visibility = view.ShowSpinner ? Visibility.Visible : Visibility.Collapsed;
+            ErrorPanel.Visibility = view.ShowMessage ? Visibility.Visible : Visibility.Collapsed;
+            BrowserRefreshButton.Visibility = view.ShowRetry ? Visibility.Visible : Visibility.Collapsed;
+            if (view.Message != null)
+                BrowserMessage.Text = view.Message;
+            var feedDone = browser.Init.IsReady && (browser.Feed.State == FeedLoadState.Loaded || browser.Feed.State == FeedLoadState.Error);
+            if (feedDone)
+            {
+                var result = browser.Feed.Result;
+                if (!ReferenceEquals(FeedBox.ItemsSource, result.Records))
+                    FeedBox.ItemsSource = result.Records;
+                if (result.IsSuccess)
+                {
+                    using (browser.Events.Suppress())
+                    {
+                        PageBox.ItemsSource = Enumerable.Range(1, (int)result.TotalPages).ToList();
+                        PageBox.SelectedValue = browser.Query.Page;
+                    }
+                }
+            }
+            FeedBox.Visibility = view.ShowFeed ? Visibility.Visible : Visibility.Collapsed;
+            if (view.ShowFeed && FeedBox.Items.Count > 0)
+                FeedBox.ScrollIntoView(FeedBox.Items[0]);
+            foreach (var control in new Control[] { NSFWCheckbox, ZsJsonCheckbox, ColorZCheckbox, SearchBar, SearchButton, GameFilterBox, FilterBox,
+                TypeBox, CatBox, SubCatBox, PageBox, PerPageBox, ClearCacheButton })
+                control.IsEnabled = view.ControlsEnabled;
+            PageLeft.IsEnabled = view.CanGoPrevious;
+            PageRight.IsEnabled = view.CanGoNext;
+        }
+        // Runs a query transition, shows the new query and loads its feed
+        private void ChangeQuery(Action change)
+        {
+            change();
+            ApplyQueryToControls();
+            RefreshFilter();
+        }
+        private async void RefreshFilter()
+        {
+            var query = browser.Query;
+            var token = browser.Feed.Begin();
+            ApplyBrowserView();
+            var result = await FeedGenerator.GetFeed(query.Page, query.Game, query.Type, query.Filter, query.Category, query.Subcategory, query.PerPage,
+                query.Nsfw, query.Search, query.ExcludeZeroSpark, query.ExcludeColorZ);
+            // A newer request has started since; its result is the one to show
+            if (!browser.Feed.Complete(token, result))
+                return;
+            ApplyBrowserView();
+        }
+        private bool AcceptsBrowserInput => IsLoaded && browser.AcceptsInput;
+
         private void DecrementPage(object sender, RoutedEventArgs e)
         {
-            --page;
-            RefreshFilter();
+            if (AcceptsBrowserInput)
+                ChangeQuery(browser.Query.PreviousPage);
         }
         private void IncrementPage(object sender, RoutedEventArgs e)
         {
-            ++page;
-            RefreshFilter();
+            if (AcceptsBrowserInput)
+                ChangeQuery(browser.Query.NextPage);
         }
-        private void BrowserRefresh(object sender, RoutedEventArgs e)
-        {
-            if (!selected)
-                InitializeBrowser();
-            else
-                RefreshFilter();
-        }
-        private static bool filterSelect;
-        private static bool searched = false;
-        private async void RefreshFilter()
-        {
-            NSFWCheckbox.IsEnabled = false;
-            ZsJsonCheckbox.IsEnabled = false;
-            ColorZCheckbox.IsEnabled = false;
-            SearchBar.IsEnabled = false;
-            SearchButton.IsEnabled = false;
-            GameFilterBox.IsEnabled = false;
-            FilterBox.IsEnabled = false;
-            TypeBox.IsEnabled = false;
-            CatBox.IsEnabled = false;
-            SubCatBox.IsEnabled = false;
-            PageLeft.IsEnabled = false;
-            PageRight.IsEnabled = false;
-            PageBox.IsEnabled = false;
-            PerPageBox.IsEnabled = false;
-            ClearCacheButton.IsEnabled = false;
-            ErrorPanel.Visibility = Visibility.Collapsed;
-            filterSelect = true;
-            PageBox.SelectedValue = page;
-            filterSelect = false;
-            Page.Text = $"Page {page}";
-            LoadingBar.Visibility = Visibility.Visible;
-            FeedBox.Visibility = Visibility.Collapsed;
-            PageLeft.IsEnabled = false;
-            PageRight.IsEnabled = false;
-            var search = searched ? SearchBar.Text : null;
-            await FeedGenerator.GetFeed(page, (GameFilter)GameFilterBox.SelectedIndex, (TypeFilter)TypeBox.SelectedIndex, (FeedFilter)FilterBox.SelectedIndex, (GameBananaCategory)CatBox.SelectedItem,
-                (GameBananaCategory)SubCatBox.SelectedItem, (PerPageBox.SelectedIndex + 1) * 10, (bool)NSFWCheckbox.IsChecked, search, (bool)ZsJsonCheckbox.IsChecked, (bool)ColorZCheckbox.IsChecked);
-            FeedBox.ItemsSource = FeedGenerator.CurrentFeed.Records;
-            if (FeedGenerator.error)
-            {
-                LoadingBar.Visibility = Visibility.Collapsed;
-                ErrorPanel.Visibility = Visibility.Visible;
-                BrowserRefreshButton.Visibility = Visibility.Visible;
-                BrowserMessage.Text = BrowserErrorText(FeedGenerator.exception);
-                return;
-            }
-            if (page < FeedGenerator.CurrentFeed.TotalPages)
-                PageRight.IsEnabled = true;
-            if (page != 1)
-                PageLeft.IsEnabled = true;
-            if (FeedBox.Items.Count > 0)
-            {
-                FeedBox.ScrollIntoView(FeedBox.Items[0]);
-                FeedBox.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                ErrorPanel.Visibility = Visibility.Visible;
-                BrowserRefreshButton.Visibility = Visibility.Collapsed;
-                BrowserMessage.Visibility = Visibility.Visible;
-                BrowserMessage.Text = "Unverum couldn't find any mods.";
-            }
-            PageBox.ItemsSource = Enumerable.Range(1, (int)(FeedGenerator.CurrentFeed.TotalPages));
-
-            LoadingBar.Visibility = Visibility.Collapsed;
-            CatBox.IsEnabled = true;
-            SubCatBox.IsEnabled = true;
-            TypeBox.IsEnabled = true;
-            FilterBox.IsEnabled = true;
-            PageBox.IsEnabled = true;
-            PerPageBox.IsEnabled = true;
-            GameFilterBox.IsEnabled = true;
-            SearchBar.IsEnabled = true;
-            SearchButton.IsEnabled = true;
-            NSFWCheckbox.IsEnabled = true;
-            ZsJsonCheckbox.IsEnabled = true;
-            ColorZCheckbox.IsEnabled = true;
-            ClearCacheButton.IsEnabled = true;
-        }
-
         private void FilterSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (IsLoaded && !filterSelect)
-            {
-                if (!searched || FilterBox.SelectedIndex != 3)
-                {
-                    filterSelect = true;
-                    var temp = FilterBox.SelectedIndex;
-                    FilterBox.ItemsSource = FilterBoxList;
-                    FilterBox.SelectedIndex = temp;
-                    filterSelect = false;
-                }
-                SearchBar.Clear();
-                searched = false;
-                page = 1;
-                RefreshFilter();
-            }
+            if (AcceptsBrowserInput && FilterBox.SelectedIndex >= 0)
+                ChangeQuery(() => browser.Query.SetFilter((FeedFilter)FilterBox.SelectedIndex));
         }
         private void PerPageSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (IsLoaded && !filterSelect)
-            {
-                page = 1;
-                RefreshFilter();
-            }
+            if (AcceptsBrowserInput)
+                ChangeQuery(() => browser.Query.SetPerPage((PerPageBox.SelectedIndex + 1) * 10));
         }
         private void GameFilterSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (IsLoaded && !filterSelect)
+            if (AcceptsBrowserInput && GameFilterBox.SelectedIndex >= 0)
             {
-                SearchBar.Clear();
-                searched = false;
-                if (GameFilterBox.SelectedIndex != 7)
-                    DiscordButton.Visibility = Visibility.Visible;
-                else
-                    DiscordButton.Visibility = Visibility.Collapsed;
-                if (GameFilterBox.SelectedIndex == 1)
-                    SZFilters.Visibility = Visibility.Visible;
-                else
-                    SZFilters.Visibility = Visibility.Collapsed;
-                filterSelect = true;
-                if (!searched)
-                {
-                    FilterBox.ItemsSource = FilterBoxList;
-                    FilterBox.SelectedIndex = 1;
-                }
-                // Set categories
-                if (cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Any(x => x.RootID == 0))
-                    CatBox.ItemsSource = All.Concat(cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Where(x => x.RootID == 0).OrderBy(y => y.ID));
-                else
-                    CatBox.ItemsSource = None;
-                CatBox.SelectedIndex = 0;
-                var cat = (GameBananaCategory)CatBox.SelectedValue;
-                if (cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Any(x => x.RootID == cat.ID))
-                    SubCatBox.ItemsSource = All.Concat(cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Where(x => x.RootID == cat.ID).OrderBy(y => y.ID));
-                else
-                    SubCatBox.ItemsSource = None;
-                SubCatBox.SelectedIndex = 0;
-                filterSelect = false;
-                page = 1;
-                RefreshFilter();
+                ApplyGameButtons(GameFilterBox.SelectedIndex, GameFilterBox.SelectedIndex);
+                ChangeQuery(() => browser.Query.SetGame((GameFilter)GameFilterBox.SelectedIndex));
             }
         }
         private void TypeFilterSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (IsLoaded && !filterSelect)
-            {
-                SearchBar.Clear();
-                searched = false;
-                filterSelect = true;
-                if (!searched)
-                {
-                    FilterBox.ItemsSource = FilterBoxList;
-                    FilterBox.SelectedIndex = 1;
-                }
-                // Set categories
-                if (cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Any(x => x.RootID == 0))
-                    CatBox.ItemsSource = All.Concat(cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Where(x => x.RootID == 0).OrderBy(y => y.ID));
-                else
-                    CatBox.ItemsSource = None;
-                CatBox.SelectedIndex = 0;
-                var cat = (GameBananaCategory)CatBox.SelectedValue;
-                if (cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Any(x => x.RootID == cat.ID))
-                    SubCatBox.ItemsSource = All.Concat(cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Where(x => x.RootID == cat.ID).OrderBy(y => y.ID));
-                else
-                    SubCatBox.ItemsSource = None;
-                SubCatBox.SelectedIndex = 0;
-                filterSelect = false;
-                page = 1;
-                RefreshFilter();
-            }
+            if (AcceptsBrowserInput && TypeBox.SelectedIndex >= 0)
+                ChangeQuery(() => browser.Query.SetType((TypeFilter)TypeBox.SelectedIndex));
         }
         private void MainFilterSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (IsLoaded && !filterSelect)
-            {
-                SearchBar.Clear();
-                searched = false;
-                filterSelect = true;
-                if (!searched)
-                {
-                    FilterBox.ItemsSource = FilterBoxList;
-                    FilterBox.SelectedIndex = 1;
-                }
-                // Set Categories
-                var cat = (GameBananaCategory)CatBox.SelectedValue;
-                if (cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Any(x => x.RootID == cat.ID))
-                    SubCatBox.ItemsSource = All.Concat(cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Where(x => x.RootID == cat.ID).OrderBy(y => y.ID));
-                else
-                    SubCatBox.ItemsSource = None;
-                SubCatBox.SelectedIndex = 0;
-                filterSelect = false;
-                page = 1;
-                RefreshFilter();
-            }
+            if (AcceptsBrowserInput && CatBox.SelectedItem is GameBananaCategory category)
+                ChangeQuery(() => browser.Query.SetCategory(category));
         }
         private void SubFilterSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (!filterSelect && IsLoaded)
-            {
-                SearchBar.Clear();
-                searched = false;
-                page = 1;
-                RefreshFilter();
-            }
+            if (AcceptsBrowserInput && SubCatBox.SelectedItem is GameBananaCategory subcategory)
+                ChangeQuery(() => browser.Query.SetSubcategory(subcategory));
         }
         private void UniformGrid_SizeChanged(object sender, SizeChangedEventArgs e)
         {
@@ -1773,28 +1589,13 @@ namespace Unverum
 
         private void PageBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (!filterSelect && IsLoaded)
-            {
-                page = (int)PageBox.SelectedValue;
-                RefreshFilter();
-            }
+            if (AcceptsBrowserInput && PageBox.SelectedValue is int page)
+                ChangeQuery(() => browser.Query.GoToPage(page));
         }
         private void NSFWCheckbox_Checked(object sender, RoutedEventArgs e)
         {
-            if (!filterSelect && IsLoaded)
-            {
-                if (searched)
-                {
-                    filterSelect = true;
-                    FilterBox.ItemsSource = FilterBoxList;
-                    FilterBox.SelectedIndex = 1;
-                    filterSelect = false;
-                }
-                SearchBar.Clear();
-                searched = false;
-                page = 1;
-                RefreshFilter();
-            }
+            if (AcceptsBrowserInput)
+                ChangeQuery(() => browser.Query.SetNsfw(NSFWCheckbox.IsChecked == true));
         }
         private void ClearCache(object sender, RoutedEventArgs e)
         {
@@ -2173,29 +1974,8 @@ namespace Unverum
 
         private void Search()
         {
-            if (!filterSelect && IsLoaded && !String.IsNullOrWhiteSpace(SearchBar.Text))
-            {
-                filterSelect = true;
-                FilterBox.ItemsSource = FilterBoxListWhenSearched;
-                FilterBox.SelectedIndex = 3;
-                NSFWCheckbox.IsChecked = true;
-                // Set categories
-                if (cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Any(x => x.RootID == 0))
-                    CatBox.ItemsSource = All.Concat(cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Where(x => x.RootID == 0).OrderBy(y => y.ID));
-                else
-                    CatBox.ItemsSource = None;
-                CatBox.SelectedIndex = 0;
-                var cat = (GameBananaCategory)CatBox.SelectedValue;
-                if (cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Any(x => x.RootID == cat.ID))
-                    SubCatBox.ItemsSource = All.Concat(cats[(GameFilter)GameFilterBox.SelectedIndex][(TypeFilter)TypeBox.SelectedIndex].Where(x => x.RootID == cat.ID).OrderBy(y => y.ID));
-                else
-                    SubCatBox.ItemsSource = None;
-                SubCatBox.SelectedIndex = 0;
-                filterSelect = false;
-                searched = true;
-                page = 1;
-                RefreshFilter();
-            }
+            if (AcceptsBrowserInput && !String.IsNullOrWhiteSpace(SearchBar.Text))
+                ChangeQuery(() => browser.Query.StartSearch(SearchBar.Text));
         }
         private void SearchBar_KeyDown(object sender, KeyEventArgs e)
         {
@@ -2316,14 +2096,14 @@ namespace Unverum
 
         private void ZsJsonCheckbox_Checked(object sender, RoutedEventArgs e)
         {
-            if (!filterSelect && IsLoaded)
-                RefreshFilter();
+            if (AcceptsBrowserInput)
+                ChangeQuery(() => browser.Query.SetExcludeZeroSpark(ZsJsonCheckbox.IsChecked == true));
         }
 
         private void ColorZCheckbox_Checked(object sender, RoutedEventArgs e)
         {
-            if (!filterSelect && IsLoaded)
-                RefreshFilter();
+            if (AcceptsBrowserInput)
+                ChangeQuery(() => browser.Query.SetExcludeColorZ(ColorZCheckbox.IsChecked == true));
         }
     }
 }

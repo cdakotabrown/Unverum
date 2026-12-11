@@ -42,12 +42,26 @@ namespace Unverum
         WiPs,
         Sounds
     }
+    /// <summary>One page of the mod feed, or the error that stopped it from loading.</summary>
+    public sealed class FeedResult
+    {
+        private FeedResult(ObservableCollection<GameBananaRecord> records, double totalPages, Exception error)
+        {
+            Records = records;
+            TotalPages = totalPages;
+            Error = error;
+        }
+        public ObservableCollection<GameBananaRecord> Records { get; }
+        public double TotalPages { get; }
+        public Exception Error { get; }
+        public bool IsSuccess => Error == null;
+        public static FeedResult Success(ObservableCollection<GameBananaRecord> records, double totalPages) => new(records, totalPages, null);
+        public static FeedResult Failure(Exception error) => new(null, 0, error ?? throw new ArgumentNullException(nameof(error)));
+    }
     public static class FeedGenerator
     {
-        private static Dictionary<string, GameBananaModList> feed;
-        public static bool error;
-        public static Exception exception;
-        public static GameBananaModList CurrentFeed;
+        // Pages fetched in the last 15 minutes, by request url
+        private static readonly Dictionary<string, GameBananaModList> feed = new();
         public static double GetHeader(this HttpResponseMessage request, string key)
         {
             IEnumerable<string> keys = null;
@@ -57,67 +71,54 @@ namespace Unverum
         }
         public static void ClearCache()
         {
-            if (feed != null)
-                feed.Clear();
+            feed.Clear();
         }
-        public static async Task GetFeed(int page, GameFilter game, TypeFilter type, FeedFilter filter, GameBananaCategory category, GameBananaCategory subcategory, int perPage, bool nsfw, string search, bool zs, bool colorz)
+        public static async Task<FeedResult> GetFeed(int page, GameFilter game, TypeFilter type, FeedFilter filter, GameBananaCategory category, GameBananaCategory subcategory, int perPage, bool nsfw, string search, bool zs, bool colorz)
         {
-            error = false;
-            if (feed == null)
-                feed = new Dictionary<string, GameBananaModList>();
             // Remove oldest key if more than 15 pages are cached
             if (feed.Count > 15)
                 feed.Remove(feed.Aggregate((l, r) => DateTime.Compare(l.Value.TimeFetched, r.Value.TimeFetched) < 0 ? l : r).Key);
+            var requestUrl = GenerateUrl(page, game, type, filter, category, subcategory, perPage, nsfw, search, zs, colorz);
+            if (feed.TryGetValue(requestUrl, out var cached) && cached.IsValid)
+                return FeedResult.Success(cached.Records, cached.TotalPages);
+            var fetched = new GameBananaModList();
+            try
             {
-                var requestUrl = GenerateUrl(page, game, type, filter, category, subcategory, perPage, nsfw, search, zs, colorz);
-                if (feed.ContainsKey(requestUrl) && feed[requestUrl].IsValid)
+                using var response = await Net.GetAsync(requestUrl);
+                var records = JsonSerializer.Deserialize<ObservableCollection<GameBananaRecord>>(await response.Content.ReadAsStringAsync());
+                if (game == GameFilter.DBSZ && records != null)
                 {
-                    CurrentFeed = feed[requestUrl];
-                    return;
-                }
-                CurrentFeed = new();
-                try
-                {
-                    using var response = await Net.GetAsync(requestUrl);
-                    var records = JsonSerializer.Deserialize<ObservableCollection<GameBananaRecord>>(await response.Content.ReadAsStringAsync());
-                    if (game == GameFilter.DBSZ)
+                    if (zs)
                     {
-                        if (zs)
-                        {
-                            // Remove all records from the JSON (ZeroSpark) category
-                            foreach (var record in records.Where(x => x.Category.ID == 33583).ToList())
-                                records.Remove(record);
-                        }
-                        if (colorz)
-                        {
-                            // Remove all records in the Skins category that has ColorZ in the title
-                            foreach (var record in records.Where(x => x.Category.ID == 32453 
-                            && x.Title.Contains("ColorZ", StringComparison.InvariantCultureIgnoreCase)).ToList())
-                                records.Remove(record);
-                        }
+                        // Remove all records from the JSON (ZeroSpark) category
+                        foreach (var record in records.Where(x => x.Category.ID == 33583).ToList())
+                            records.Remove(record);
                     }
-                    CurrentFeed.Records = records;
-                    // Get record count from header
-                    var numRecords = response.GetHeader("X-GbApi-Metadata_nRecordCount");
-                    if (numRecords != -1)
+                    if (colorz)
                     {
-                        var totalPages = Math.Ceiling(numRecords / Convert.ToDouble(perPage));
-                        if (totalPages == 0)
-                            totalPages = 1;
-                        CurrentFeed.TotalPages = totalPages;
+                        // Remove all records in the Skins category that has ColorZ in the title
+                        foreach (var record in records.Where(x => x.Category.ID == 32453 
+                        && x.Title.Contains("ColorZ", StringComparison.InvariantCultureIgnoreCase)).ToList())
+                            records.Remove(record);
                     }
                 }
-                catch (Exception e)
+                fetched.Records = records;
+                // Get record count from header
+                var numRecords = response.GetHeader("X-GbApi-Metadata_nRecordCount");
+                if (numRecords != -1)
                 {
-                    error = true;
-                    exception = e;
-                    return;
+                    var totalPages = Math.Ceiling(numRecords / Convert.ToDouble(perPage));
+                    if (totalPages == 0)
+                        totalPages = 1;
+                    fetched.TotalPages = totalPages;
                 }
-                if (!feed.ContainsKey(requestUrl))
-                    feed.Add(requestUrl, CurrentFeed);
-                else
-                    feed[requestUrl] = CurrentFeed;
             }
+            catch (Exception e)
+            {
+                return FeedResult.Failure(e);
+            }
+            feed[requestUrl] = fetched;
+            return FeedResult.Success(fetched.Records, fetched.TotalPages);
         }
         internal static string GenerateUrl(int page, GameFilter game, TypeFilter type, FeedFilter filter, GameBananaCategory category, GameBananaCategory subcategory, int perPage, bool nsfw, string search, bool zs, bool colorz)
         {

@@ -29,6 +29,18 @@ namespace Unverum.Tests
         }
 
         [Fact]
+        public async Task ModBrowserGetFeedReturnsPageAndCaches()
+        {
+            var all = new GameBananaCategory { ID = null };
+            var result = await FeedGenerator.GetFeed(1, GameFilter.DBFZ, TypeFilter.Mods, FeedFilter.Popular, all, all, 10, false, null, false, false);
+            Assert.True(result.IsSuccess, result.Error?.ToString());
+            Assert.NotEmpty(result.Records);
+            Assert.True(result.TotalPages >= 1);
+            var cached = await FeedGenerator.GetFeed(1, GameFilter.DBFZ, TypeFilter.Mods, FeedFilter.Popular, all, all, 10, false, null, false, false);
+            Assert.Same(result.Records, cached.Records);
+        }
+
+        [Fact]
         public async Task BrowserCategoriesLoad()
         {
             var categories = await MainWindow.FetchCategories(DBFZ, "Mod");
