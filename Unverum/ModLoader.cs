@@ -282,6 +282,7 @@ namespace Unverum
             var ZSJsonPath = $"{SZModLibPath}{Global.s}ZeroSpark{Global.s}Json";
             var SZColorPath = $"{SZModLibPath}{Global.s}DBColorZ{Global.s}Colors";
             var ue4ss = false;
+            var logicMods = false;
             var DBColorZ = false;
             var SZModLib = false;
             foreach (var mod in mods)
@@ -342,6 +343,7 @@ namespace Unverum
                         File.Copy(logicMod, newPath, true);
                         Global.logger.WriteLine($"Copying over {logicMod} to {newPath}", LoggerType.Info);
                         ue4ss = true;
+                        logicMods = true;
                     }
                 var files = Directory.GetFiles(modPath, "*", SearchOption.AllDirectories);
                 // Ignore files in SZModLib mods
@@ -487,13 +489,12 @@ namespace Unverum
                     "shared",
                     "Keybinds"
                 };
-                foreach (var directory in Directory.GetDirectories(ue4ssModsFolder, "*", SearchOption.TopDirectoryOnly)) 
-                {
-                    var mod = Path.GetFileName(directory);
-                    if (!defaultMods.Contains(mod))
-                        lines.Insert(lines.Count - 1, $"{mod} : 1");
-                }
-                File.WriteAllLines(modsFile, lines);
+                var toEnable = Directory.GetDirectories(ue4ssModsFolder, "*", SearchOption.TopDirectoryOnly)
+                    .Select(Path.GetFileName).Where(mod => !defaultMods.Contains(mod)).ToList();
+                // LogicMods (Blueprint mods) are only loaded by UE4SS's BPModLoaderMod, which Unverum ships disabled
+                if (logicMods)
+                    toEnable.AddRange(new[] { "BPModLoaderMod", "BPML_GenericFunctions" });
+                File.WriteAllLines(modsFile, Ue4ssModsTxt.Enable(lines, toEnable));
             }
             // Create pak if text was patched
             if (entries != null)

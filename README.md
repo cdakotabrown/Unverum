@@ -16,6 +16,7 @@ Unverum is a mod manager that downloads, installs, updates and manages mods for 
 - **No more double-clicks into broken states.** Setup, Build, Update and game switching can't overlap, and the controls always come back afterwards, even after an error. Launch stays disabled until the game is actually set up.
 - **Mod Browser fixes.** Slow responses can no longer overwrite newer results, filters can't get stuck, and the image viewer no longer crashes on mods without images.
 - **Safer 1-click installs and dialogs.** Malformed 1-click links are rejected cleanly, progress windows always close, and a second copy of Unverum exits properly instead of lingering in the background.
+- **UE4SS 4.0 and working Blueprint mods.** The bundled UE4SS is updated from 3.x to v4.0.0, and builds that include LogicMods now switch on UE4SS's BPModLoaderMod, which the original left off, so Blueprint mods never loaded.
 - **Runs on .NET 10** (the original targets .NET 6, which is out of support), with updated dependencies including a SharpCompress version without known vulnerabilities.
 
 - **Self-updates come from this fork.** Unverum checks this repo's [GitHub releases](https://github.com/cdakotabrown/Unverum/releases) on launch, so updating never replaces the fork with the original version.
