@@ -29,7 +29,11 @@ namespace Unverum
 
         private record ModRef(string Folder, Metadata Metadata, string Type, int Id);
 
-        public async static void CheckForUpdates(string path, MainWindow main)
+        /// <summary>
+        /// Checks every mod in <paramref name="path"/> for updates. Never throws; errors are logged.
+        /// The caller owns the UI state while this runs.
+        /// </summary>
+        public async static Task CheckForUpdates(string path)
         {
             updateCounter = 0;
             try
@@ -101,26 +105,6 @@ namespace Unverum
             {
                 Global.logger.WriteLine($"Update check failed: {Net.Describe(e)}", LoggerType.Error);
             }
-            finally
-            {
-                EnableUI(main);
-            }
-        }
-
-        private static void EnableUI(MainWindow main)
-        {
-            main.GameBox.IsEnabled = true;
-            main.ModGrid.IsEnabled = true;
-            main.ConfigButton.IsEnabled = true;
-            main.LaunchButton.IsEnabled = true;
-            main.OpenModsButton.IsEnabled = true;
-            main.UpdateButton.IsEnabled = true;
-            main.EditLoadoutsButton.IsEnabled = true;
-            main.LoadoutsBox.IsEnabled = true;
-            main.ModGridSearchButton.IsEnabled = true;
-            if (!Global.config.CurrentGame.Equals("Dragon Ball FighterZ", StringComparison.InvariantCultureIgnoreCase))
-                main.LauncherOptionsBox.IsEnabled = true;
-            main.Activate();
         }
 
         /// <summary>

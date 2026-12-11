@@ -38,6 +38,8 @@ namespace Unverum
         private string defaultText = "Unverum Mod Manager is here to help out with all your UE4 Mods!\n\n" +
             "(Right Click Row > Fetch Metadata and confirm the GameBanana URL of the mod to fetch metadata to show here.)";
         private ObservableCollection<String> LauncherOptions = new ObservableCollection<String>(new string[] { "Executable", "Steam" });
+        // Busy/idle state of the Mod Manager tab; the only thing that decides which manager controls are enabled
+        private readonly ManagerStateMachine managerState = new ManagerStateMachine();
         public MainWindow()
         {
             InitializeComponent();
@@ -136,18 +138,8 @@ namespace Unverum
             LoadoutsBox.ItemsSource = Global.LoadoutItems;
             LoadoutsBox.SelectedItem = Global.config.Configs[Global.config.CurrentGame].CurrentLoadout;
 
-            if ((String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].ModsFolder)
-                && Global.config.CurrentGame.Equals("Shin Megami Tensei V", StringComparison.InvariantCultureIgnoreCase)
-                && Global.config.Configs[Global.config.CurrentGame].LauncherOptionIndex == 1) ||
-                (!Global.config.CurrentGame.Equals("Shin Megami Tensei V", StringComparison.InvariantCultureIgnoreCase)
-                && Global.config.Configs[Global.config.CurrentGame].LauncherOptionIndex == 0 &&
-                (String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].ModsFolder)
-                || String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].Launcher)
-                || !File.Exists(Global.config.Configs[Global.config.CurrentGame].Launcher))))
-            {
-                LaunchButton.IsEnabled = false;
+            if (!IsLaunchReady())
                 Global.logger.WriteLine("Please click Setup before starting!", LoggerType.Warning);
-            }
 
             if (Global.config.CurrentGame.Equals("Shin Megami Tensei V", StringComparison.InvariantCultureIgnoreCase))
             {
@@ -178,33 +170,70 @@ namespace Unverum
             Preview.Source = bitmap;
             PreviewBG.Source = null;
 
-            Global.logger.WriteLine("Checking for updates...", LoggerType.Info);
-            GameBox.IsEnabled = false;
-            ModGrid.IsEnabled = false;
-            ConfigButton.IsEnabled = false;
-            LaunchButton.IsEnabled = false;
-            OpenModsButton.IsEnabled = false;
-            UpdateButton.IsEnabled = false;
-            EditLoadoutsButton.IsEnabled = false;
-            LoadoutsBox.IsEnabled = false;
-            LauncherOptionsBox.IsEnabled = false;
-            ModGridSearchButton.IsEnabled = false;
-            App.Current.Dispatcher.Invoke(() =>
-            {
-                ModUpdater.CheckForUpdates($"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}", this);
-            });
+            _ = RunUpdateCheck();
         }
         private void WindowLoaded(object sender, RoutedEventArgs e)
         {
             OnFirstOpen();
 
-            if (Global.config.CurrentGame.Equals("Dragon Ball FighterZ", StringComparison.InvariantCultureIgnoreCase))
-                LauncherOptionsBox.IsEnabled = false;
-            else
-                LauncherOptionsBox.IsEnabled = true;
+            ApplyManagerState();
 
             LauncherOptionsBox.ItemsSource = LauncherOptions;
             LauncherOptionsBox.SelectedIndex = Global.config.Configs[Global.config.CurrentGame].LauncherOptionIndex;
+        }
+        private bool IsLaunchReady()
+        {
+            var config = Global.config.Configs[Global.config.CurrentGame];
+            return ManagerStateMachine.IsLaunchReady(Global.config.CurrentGame, config.ModsFolder,
+                !String.IsNullOrEmpty(config.Launcher) && File.Exists(config.Launcher), config.LauncherOptionIndex);
+        }
+        // Sets every manager control's IsEnabled from the current state
+        private void ApplyManagerState()
+        {
+            var enabled = ManagerStateMachine.EnabledControls(managerState.State, Global.config.CurrentGame, IsLaunchReady());
+            GameBox.IsEnabled = enabled.HasFlag(ManagerControls.GameBox);
+            ModGrid.IsEnabled = enabled.HasFlag(ManagerControls.ModGrid);
+            ConfigButton.IsEnabled = enabled.HasFlag(ManagerControls.ConfigButton);
+            LaunchButton.IsEnabled = enabled.HasFlag(ManagerControls.LaunchButton);
+            OpenModsButton.IsEnabled = enabled.HasFlag(ManagerControls.OpenModsButton);
+            UpdateButton.IsEnabled = enabled.HasFlag(ManagerControls.UpdateButton);
+            EditLoadoutsButton.IsEnabled = enabled.HasFlag(ManagerControls.EditLoadoutsButton);
+            LoadoutsBox.IsEnabled = enabled.HasFlag(ManagerControls.LoadoutsBox);
+            LauncherOptionsBox.IsEnabled = enabled.HasFlag(ManagerControls.LauncherOptionsBox);
+            ModGridSearchButton.IsEnabled = enabled.HasFlag(ManagerControls.ModGridSearchButton);
+        }
+        // Starts an operation; returns false (and changes nothing) if another one is already running
+        private bool EnterManagerState(ManagerState state)
+        {
+            if (!managerState.TryTransition(state))
+                return false;
+            ApplyManagerState();
+            return true;
+        }
+        private void ReturnToIdle()
+        {
+            managerState.ReturnToIdle();
+            ApplyManagerState();
+        }
+        // Must be called on the UI thread; returns once the check is done and the window is back to Idle
+        private async Task RunUpdateCheck()
+        {
+            if (!EnterManagerState(ManagerState.CheckingUpdates))
+                return;
+            Global.logger.WriteLine("Checking for updates...", LoggerType.Info);
+            try
+            {
+                await ModUpdater.CheckForUpdates($"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}");
+            }
+            catch (Exception e)
+            {
+                Global.logger.WriteLine($"Update check failed: {e.Message}", LoggerType.Error);
+            }
+            finally
+            {
+                ReturnToIdle();
+                Activate();
+            }
         }
         private void OnModified(object sender, FileSystemEventArgs e)
         {
@@ -426,36 +455,27 @@ namespace Unverum
 
         private async void Setup_Click(object sender, RoutedEventArgs e)
         {
-            GameBox.IsEnabled = false;
-            await Task.Run(() =>
+            if (!EnterManagerState(ManagerState.SettingUp))
+                return;
+            try
             {
-                var index = 0;
-                Dispatcher.Invoke(() =>
+                await Task.Run(() =>
                 {
-                    index = GameBox.SelectedIndex;
-                });
-                if (!String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].ModsFolder)
-                    || !String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].Launcher) && File.Exists(Global.config.Configs[Global.config.CurrentGame].Launcher))
-                {
-                    var dialogResult = MessageBox.Show($@"Setup again?", $@"Notification", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                    if (dialogResult == MessageBoxResult.No)
+                    if (!String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].ModsFolder)
+                        || !String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].Launcher) && File.Exists(Global.config.Configs[Global.config.CurrentGame].Launcher))
                     {
-                        Dispatcher.Invoke(() =>
-                        {
-                            GameBox.IsEnabled = true;
-                        });
-                        return;
+                        var dialogResult = MessageBox.Show($@"Setup again?", $@"Notification", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                        if (dialogResult == MessageBoxResult.No)
+                            return;
                     }
-                }
-                if (SetupGame())
-                {
-                    Dispatcher.Invoke(() =>
-                    {
-                        LaunchButton.IsEnabled = true;
-                    });
-                }
-            });
-            GameBox.IsEnabled = true;
+                    // Launch button readiness is recomputed from the config when returning to Idle
+                    SetupGame();
+                });
+            }
+            finally
+            {
+                ReturnToIdle();
+            }
         }
         private static void CopyDirectory(string sourceDir, string destinationDir)
         {
@@ -481,61 +501,40 @@ namespace Unverum
             // Build Mod Loadout
             if (Global.config.Configs[Global.config.CurrentGame].ModsFolder != null)
             {
-                GameBox.IsEnabled = false;
-                ModGrid.IsEnabled = false;
-                ConfigButton.IsEnabled = false;
-                LaunchButton.IsEnabled = false;
-                OpenModsButton.IsEnabled = false;
-                UpdateButton.IsEnabled = false;
-                EditLoadoutsButton.IsEnabled = false;
-                LoadoutsBox.IsEnabled = false;
-                LauncherOptionsBox.IsEnabled = false;
-                ModGridSearchButton.IsEnabled = false;
-                Refresh();
-                // Check if mods from before Unverum install existed
-                Regex regex = new Regex(@"(^~*[a-z]$|^--Base--$)");
-                var manuallyInstalledMods = Directory.GetDirectories(Global.config.Configs[Global.config.CurrentGame].ModsFolder)
-                .Where(folder => !regex.IsMatch(Path.GetFileName(folder)));
-                if (manuallyInstalledMods.Count() > 0)
+                if (!EnterManagerState(ManagerState.Building))
+                    return;
+                bool built;
+                try
                 {
-                    var dialogResult = MessageBox.Show($@"Unverum detected manually installed mods in {Global.config.Configs[Global.config.CurrentGame].ModsFolder}. " +
-                        $@"Would you like to copy over these mods to Unverum before it DELETES them?", $@"Notification", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                    if (dialogResult == MessageBoxResult.Yes)
+                    Refresh();
+                    // Check if mods from before Unverum install existed
+                    Regex regex = new Regex(@"(^~*[a-z]$|^--Base--$)");
+                    var manuallyInstalledMods = Directory.GetDirectories(Global.config.Configs[Global.config.CurrentGame].ModsFolder)
+                    .Where(folder => !regex.IsMatch(Path.GetFileName(folder)));
+                    if (manuallyInstalledMods.Count() > 0)
                     {
-                        foreach (var manuallyInstalledMod in manuallyInstalledMods)
-                            CopyDirectory(manuallyInstalledMod,
-                                Path.Combine(Global.assemblyLocation, "Mods", Global.config.CurrentGame, Path.GetFileName(manuallyInstalledMod)));
+                        var dialogResult = MessageBox.Show($@"Unverum detected manually installed mods in {Global.config.Configs[Global.config.CurrentGame].ModsFolder}. " +
+                            $@"Would you like to copy over these mods to Unverum before it DELETES them?", $@"Notification", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                        if (dialogResult == MessageBoxResult.Yes)
+                        {
+                            foreach (var manuallyInstalledMod in manuallyInstalledMods)
+                                CopyDirectory(manuallyInstalledMod,
+                                    Path.Combine(Global.assemblyLocation, "Mods", Global.config.CurrentGame, Path.GetFileName(manuallyInstalledMod)));
+                        }
                     }
+                    Directory.CreateDirectory(Global.config.Configs[Global.config.CurrentGame].ModsFolder);
+                    Global.logger.WriteLine($"Building loadout for {Global.config.CurrentGame}", LoggerType.Info);
+                    built = await Build(Global.config.Configs[Global.config.CurrentGame].ModsFolder);
                 }
-                Directory.CreateDirectory(Global.config.Configs[Global.config.CurrentGame].ModsFolder);
-                Global.logger.WriteLine($"Building loadout for {Global.config.CurrentGame}", LoggerType.Info);
-                if (!await Build(Global.config.Configs[Global.config.CurrentGame].ModsFolder))
+                finally
+                {
+                    ReturnToIdle();
+                }
+                if (!built)
                 {
                     Global.logger.WriteLine($"Failed to build loadout, not building and launching", LoggerType.Error);
-                    ModGrid.IsEnabled = true;
-                    ConfigButton.IsEnabled = true;
-                    LaunchButton.IsEnabled = true;
-                    OpenModsButton.IsEnabled = true;
-                    UpdateButton.IsEnabled = true;
-                    GameBox.IsEnabled = true;
-                    EditLoadoutsButton.IsEnabled = true;
-                    LoadoutsBox.IsEnabled = true;
-                    ModGridSearchButton.IsEnabled = true;
-                    if (!Global.config.CurrentGame.Equals("Dragon Ball FighterZ", StringComparison.InvariantCultureIgnoreCase))
-                        LauncherOptionsBox.IsEnabled = true;
                     return;
                 }
-                ModGrid.IsEnabled = true;
-                ConfigButton.IsEnabled = true;
-                LaunchButton.IsEnabled = true;
-                OpenModsButton.IsEnabled = true;
-                UpdateButton.IsEnabled = true;
-                GameBox.IsEnabled = true;
-                EditLoadoutsButton.IsEnabled = true;
-                LoadoutsBox.IsEnabled = true;
-                ModGridSearchButton.IsEnabled = true;
-                if (!Global.config.CurrentGame.Equals("Dragon Ball FighterZ", StringComparison.InvariantCultureIgnoreCase))
-                    LauncherOptionsBox.IsEnabled = true;
             }
             else
             {
@@ -1081,23 +1080,9 @@ namespace Unverum
                 }
             }
         }
-        private void Update_Click(object sender, RoutedEventArgs e)
+        private async void Update_Click(object sender, RoutedEventArgs e)
         {
-            Global.logger.WriteLine("Checking for updates...", LoggerType.Info);
-            GameBox.IsEnabled = false;
-            ModGrid.IsEnabled = false;
-            ConfigButton.IsEnabled = false;
-            LaunchButton.IsEnabled = false;
-            OpenModsButton.IsEnabled = false;
-            UpdateButton.IsEnabled = false;
-            EditLoadoutsButton.IsEnabled = false;
-            LoadoutsBox.IsEnabled = false;
-            LauncherOptionsBox.IsEnabled = false;
-            ModGridSearchButton.IsEnabled = false;
-            App.Current.Dispatcher.Invoke(() =>
-            {
-                ModUpdater.CheckForUpdates($"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}", this);
-            });
+            await RunUpdateCheck();
         }
         private Paragraph ConvertToFlowParagraph(string text)
         {
@@ -1903,13 +1888,14 @@ namespace Unverum
                 Global.logger.WriteLine($"If you want to switch the Launch Method, use the dropdown box to the right of the Launch Button", LoggerType.Info);
             }
         }
-        private bool handle;
         private void GameBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!IsLoaded || Global.config == null)
                 return;
-            handle = true;
-
+            // Selecting from the open dropdown switches once it closes (GameBox_DropDownClosed);
+            // changing the selection with the keyboard while it's closed switches right away
+            if (!GameBox.IsDropDownOpen)
+                SwitchGame();
         }
         private void LauncherOptionsBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -1918,10 +1904,13 @@ namespace Unverum
                 LaunchButton.Content = "Build";
             else
                 LaunchButton.Content = "Launch";
-            if (!handle)
+            // While switching games the box is being repopulated from the new game's config, so don't save it back
+            if (managerState.State != ManagerState.SwitchingGame)
             {
                 Global.config.Configs[Global.config.CurrentGame].LauncherOptionIndex = LauncherOptionsBox.SelectedIndex;
                 Global.UpdateConfig();
+                // Whether Launch is usable can depend on the launch method (SMTV Hardware only builds)
+                ApplyManagerState();
             }
         }
         private void LoadoutsBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2060,7 +2049,24 @@ namespace Unverum
         }
         private void GameBox_DropDownClosed(object sender, EventArgs e)
         {
-            if (handle)
+            SwitchGame();
+        }
+        // Switches the manager to the game selected in GameBox if it differs from the current one,
+        // then checks the new game's mods for updates
+        private void SwitchGame()
+        {
+            if (GameBox.SelectedValue == null)
+                return;
+            var game = (((GameBox.SelectedValue as ComboBoxItem).Content as StackPanel).Children[1] as TextBlock).Text.Trim().Replace(":", String.Empty);
+            if (game == Global.config.CurrentGame)
+                return;
+            if (!EnterManagerState(ManagerState.SwitchingGame))
+            {
+                // Busy, so put the selection back on the current game
+                GameBox.SelectedIndex = Global.games.IndexOf(Global.config.CurrentGame);
+                return;
+            }
+            try
             {
                 if (GameBox.SelectedIndex == 7)
                     DiscordButton.Visibility = Visibility.Collapsed;
@@ -2070,7 +2076,7 @@ namespace Unverum
                     SZFilters.Visibility = Visibility.Visible;
                 else
                     SZFilters.Visibility = Visibility.Collapsed;
-                Global.config.CurrentGame = (((GameBox.SelectedValue as ComboBoxItem).Content as StackPanel).Children[1] as TextBlock).Text.Trim().Replace(":", String.Empty);
+                Global.config.CurrentGame = game;
 
                 if (!Global.config.Configs.ContainsKey(Global.config.CurrentGame))
                 {
@@ -2114,16 +2120,8 @@ namespace Unverum
                 RefreshAll();
                 Refresh();
                 Global.UpdateConfig();
-                if (String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].ModsFolder)
-                    || String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].Launcher) || !File.Exists(Global.config.Configs[Global.config.CurrentGame].Launcher))
-                {
-                    LaunchButton.IsEnabled = false;
+                if (!IsLaunchReady())
                     Global.logger.WriteLine("Please click Setup before starting!", LoggerType.Warning);
-                }
-                else
-                {
-                    LaunchButton.IsEnabled = true;
-                }
                 if (Global.config.CurrentGame.Equals("Shin Megami Tensei V", StringComparison.InvariantCultureIgnoreCase))
                 {
                     LauncherOptions[0] = "Emulator";
@@ -2154,10 +2152,6 @@ namespace Unverum
 
                 OnFirstOpen();
 
-                if (Global.config.CurrentGame.Equals("Dragon Ball FighterZ", StringComparison.InvariantCultureIgnoreCase))
-                    LauncherOptionsBox.IsEnabled = false;
-                else
-                    LauncherOptionsBox.IsEnabled = true;
                 LauncherOptionsBox.ItemsSource = LauncherOptions;
                 LauncherOptionsBox.SelectedIndex = Global.config.Configs[Global.config.CurrentGame].LauncherOptionIndex;
 
@@ -2166,21 +2160,14 @@ namespace Unverum
                 Preview.Source = bitmap;
                 PreviewBG.Source = null;
 
-                Global.logger.WriteLine("Checking for updates...", LoggerType.Info);
-                GameBox.IsEnabled = false;
-                ModGrid.IsEnabled = false;
-                ConfigButton.IsEnabled = false;
-                LaunchButton.IsEnabled = false;
-                OpenModsButton.IsEnabled = false;
-                UpdateButton.IsEnabled = false;
-                EditLoadoutsButton.IsEnabled = false;
-                LoadoutsBox.IsEnabled = false;
-                LauncherOptionsBox.IsEnabled = false;
-                App.Current.Dispatcher.Invoke(() =>
-                {
-                    ModUpdater.CheckForUpdates($"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}", this);
-                });
-                handle = false;
+                // Hands SwitchingGame over to CheckingUpdates; the check returns the window to Idle when done
+                _ = RunUpdateCheck();
+            }
+            finally
+            {
+                // Still switching only if something above threw before the update check started
+                if (managerState.State == ManagerState.SwitchingGame)
+                    ReturnToIdle();
             }
         }
 
@@ -2236,7 +2223,7 @@ namespace Unverum
 
         private void Window_KeyDown(object sender, KeyEventArgs e)
         {
-            if (IsLoaded && managerSelected && ModGridSearchButton.IsEnabled)
+            if (IsLoaded && managerSelected && managerState.IsIdle)
                 if (e.KeyboardDevice.IsKeyDown(Key.LeftCtrl) || e.KeyboardDevice.IsKeyDown(Key.RightCtrl))
                 {
                     switch (e.Key)
@@ -2255,7 +2242,7 @@ namespace Unverum
         }
         private void ModGridSearch()
         {
-            if (!String.IsNullOrEmpty(ModGrid_SearchBar.Text) && ModGridSearchButton.IsEnabled)
+            if (!String.IsNullOrEmpty(ModGrid_SearchBar.Text) && managerState.IsIdle)
             {
                 object focusedItem = null;
                 ModGrid.SelectedItems.Clear();
