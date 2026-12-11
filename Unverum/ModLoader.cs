@@ -529,7 +529,7 @@ namespace Unverum
                     Global.logger.WriteLine($"ZeroSpark dependency not found, please make sure to install \"SparkingZERO Mod Loader\" via GameBanana or the Mod Browsing section of Unverum and include it in mod loadout for all mods to work", LoggerType.Warning);
                 else
                 {
-                    JsonNode? jsonObject = JsonNode.Parse(File.ReadAllText($"{ZSJsonPath}{Global.s}JsonFiles.json"));
+                    JsonNode jsonObject = JsonNode.Parse(File.ReadAllText($"{ZSJsonPath}{Global.s}JsonFiles.json"));
                     if (jsonObject != null)
                     {
                         var jsonArray = new JsonArray();

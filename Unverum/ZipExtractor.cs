@@ -16,11 +16,11 @@ namespace Unverum
     public class ZipExtractor : IPackageExtractor
     {
         public async Task ExtractPackageAsync(string sourceFilePath, string destDirPath,
-            IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+            IProgress<double> progress = null, CancellationToken cancellationToken = default)
         {
             try
             {
-                using (var archive = SevenZipArchive.Open(sourceFilePath))
+                using (var archive = SevenZipArchive.OpenArchive(sourceFilePath))
                 {
                     var reader = archive.ExtractAllEntries();
                     while (reader.MoveToNextEntry())
@@ -37,7 +37,7 @@ namespace Unverum
             catch
             {
                 using (Stream stream = File.OpenRead(sourceFilePath))
-                using (var reader = ReaderFactory.Open(stream))
+                using (var reader = ReaderFactory.OpenReader(stream))
                 {
                     while (reader.MoveToNextEntry())
                     {

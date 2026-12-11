@@ -914,7 +914,6 @@ namespace Unverum
             var selectedMods = ModGrid.SelectedItems;
             var temp = new Mod[selectedMods.Count];
             selectedMods.CopyTo(temp, 0);
-            bool edited = false;
             foreach (var row in temp)
                 if (row != null)
                 {
@@ -1553,7 +1552,7 @@ namespace Unverum
                                 {
                                     response = JsonSerializer.Deserialize<List<GameBananaCategory>>(responseString);
                                 }
-                                catch (Exception ex)
+                                catch (Exception)
                                 {
                                     LoadingBar.Visibility = Visibility.Collapsed;
                                     ErrorPanel.Visibility = Visibility.Visible;

@@ -7,7 +7,6 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
-using Microsoft.WindowsAPICodePack.Dialogs;
 using System.Windows;
 
 namespace Unverum
@@ -106,7 +105,7 @@ namespace Unverum
                     if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
                         defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}{exe}";
                 }
-                catch (Exception e)
+                catch (Exception)
                 {
                 }
             }
@@ -158,7 +157,7 @@ namespace Unverum
                 if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
                     defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}GBVSR.exe";
             }
-            catch (Exception e)
+            catch (Exception)
             {
                 try
                 {
@@ -166,7 +165,7 @@ namespace Unverum
                     if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
                         defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}GBVSR.exe";
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
 
                 }
@@ -211,7 +210,7 @@ namespace Unverum
                 if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
                     defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}{projectName}{Global.s}Binaries{Global.s}Win64{Global.s}{exe}";
             }
-            catch (Exception e)
+            catch (Exception)
             {
             }
             if (!File.Exists(defaultPath))
@@ -279,7 +278,7 @@ namespace Unverum
                 if (stream.Length != new FileInfo(exe).Length)
                 {
                     byte[] buffer = new byte[stream.Length];
-                    stream.Read(buffer, 0, buffer.Length);
+                    stream.ReadExactly(buffer);
                     File.WriteAllBytes(exe, buffer);
                     Global.logger.WriteLine($"{exe} patched to ignore EasyAntiCheat.", LoggerType.Info);
                 }
@@ -296,7 +295,7 @@ namespace Unverum
                 if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
                     defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}JUMP_FORCE.exe";
             }
-            catch (Exception e)
+            catch (Exception)
             {
             }
             if (!File.Exists(defaultPath))
@@ -341,7 +340,7 @@ namespace Unverum
                 if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
                     defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}DBFighterZ.exe";
             }
-            catch (Exception e)
+            catch (Exception)
             {
             }
             if (!File.Exists(defaultPath))
@@ -428,19 +427,15 @@ namespace Unverum
                 Global.config.Configs[Global.config.CurrentGame].GamePath = dialog.FileName;
             }
 
-            var openFolder = new CommonOpenFileDialog();
-            openFolder.AllowNonFileSystemItems = true;
-            openFolder.IsFolderPicker = true;
-            openFolder.EnsurePathExists = true;
-            openFolder.EnsureValidNames = true;
+            var openFolder = new Microsoft.Win32.OpenFolderDialog();
             openFolder.Multiselect = false;
             openFolder.Title = "Select Mod Folder (NA: 010063B012DC6000, EU: 0100B870126CE000, JP: 01006BD0095F4000, HK/TW: 010038D0133C2000, KR: 0100FB70133C0000)";
             var selected = true;
             Application.Current.Dispatcher.Invoke(() =>
             {
-                if (openFolder.ShowDialog() == CommonFileDialogResult.Ok)
+                if (openFolder.ShowDialog() == true)
                 {
-                    var hash = Path.GetFileName(openFolder.FileName).ToLowerInvariant();
+                    var hash = Path.GetFileName(openFolder.FolderName).ToLowerInvariant();
                     switch (hash)
                     {
                         case "010063b012dc6000":
@@ -448,8 +443,8 @@ namespace Unverum
                         case "01006bd0095f4000":
                         case "010038d0133c2000":
                         case "0100fb70133c0000":
-                            Global.config.Configs[Global.config.CurrentGame].ModsFolder = $"{openFolder.FileName}{Global.s}Unverum Mods{Global.s}romfs{Global.s}Project{Global.s}Content{Global.s}Paks{Global.s}~mods";
-                            Global.config.Configs[Global.config.CurrentGame].PatchesFolder = $"{openFolder.FileName}{Global.s}Unverum Mods{Global.s}exefs";
+                            Global.config.Configs[Global.config.CurrentGame].ModsFolder = $"{openFolder.FolderName}{Global.s}Unverum Mods{Global.s}romfs{Global.s}Project{Global.s}Content{Global.s}Paks{Global.s}~mods";
+                            Global.config.Configs[Global.config.CurrentGame].PatchesFolder = $"{openFolder.FolderName}{Global.s}Unverum Mods{Global.s}exefs";
                             break;
                         default:
                             Global.logger.WriteLine($"Invalid output path chosen", LoggerType.Error);
