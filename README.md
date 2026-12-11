@@ -1,26 +1,22 @@
-# Unverum (Updated Fork)
+# Unverum
 
-**The most updated, maintained version of Unverum Mod Manager.** This fork of [TekkaGB/Unverum](https://github.com/TekkaGB/Unverum) fixes long-standing crashes and bugs in the original and keeps it running on a supported version of .NET.
+An updated version of [Unverum Mod Manager](https://github.com/TekkaGB/Unverum) with some new features and bug fixes.
 
-Unverum is a mod manager that downloads, installs, updates and manages mods for Unreal Engine 4 anime games, with GameBanana integration (built-in mod browser, 1-click installs and mod update checks). The name comes from *verum*, Latin for "real".
+Unverum downloads, installs, updates and manages mods for Unreal Engine 4 anime games, with GameBanana integration (a built-in mod browser, 1-click installs and mod update checks). The name comes from *verum*, Latin for "real".
 
-## What's fixed in this fork
+## What's new in this version
 
-- **Update checks no longer crash with "504 (Gateway Timeout)"** when you have a lot of mods. The original asked GameBanana about ~200 mods in one request, which times out. Unverum now checks in small batches, retries when GameBanana is slow or busy, and never crashes the app if a check fails.
-- **Deleted mods no longer break update checks.** One mod removed from GameBanana used to make the whole check fail. It is now skipped with a warning.
-- **Updates can't land on the wrong mod.** Update results are matched to each mod by its GameBanana ID instead of by position in a list.
-- **A failed download or bad archive no longer wipes the mod being updated.** Updates are downloaded and extracted to a temporary folder first, and the old files are only replaced once that succeeds. Error pages are never saved as mod archives.
-- **More reliable downloads.** Stalled downloads time out instead of hanging forever, interrupted downloads restart automatically, and size mismatches are detected.
-- **Faster Mod Browser startup.** Categories load in parallel instead of 45+ requests one after another.
-- **Clearer error messages** ("couldn't connect", "GameBanana's servers are having trouble", "rate limited") instead of raw exceptions.
-- **No more double-clicks into broken states.** Setup, Build, Update and game switching can't overlap, and the controls always come back afterwards, even after an error. Launch stays disabled until the game is actually set up.
-- **Mod Browser fixes.** Slow responses can no longer overwrite newer results, filters can't get stuck, and the image viewer no longer crashes on mods without images.
-- **Safer 1-click installs and dialogs.** Malformed 1-click links are rejected cleanly, progress windows always close, and a second copy of Unverum exits properly instead of lingering in the background.
-- **UE4SS 4.0 and working Blueprint mods.** The bundled UE4SS is updated from 3.x to v4.0.0, and builds that include LogicMods now switch on UE4SS's BPModLoaderMod, which the original left off, so Blueprint mods never loaded.
-- **Runs on .NET 10** (the original targets .NET 6, which is out of support), with updated dependencies including a SharpCompress version without known vulnerabilities.
-
-- **Self-updates come from this fork.** Unverum checks this repo's [GitHub releases](https://github.com/cdakotabrown/Unverum/releases) on launch, so updating never replaces the fork with the original version.
-- **Config.json can't be corrupted by a crash.** Settings are saved atomically with a backup, and an unreadable config is restored from the backup instead of silently resetting your setup and loadouts.
+- Mod update checks work better with large mod lists. They're split into smaller requests and retried if GameBanana is slow, which should avoid the "504 (Gateway Timeout)" error.
+- Mods that were removed from GameBanana are skipped during update checks instead of stopping the whole check.
+- Mod updates are extracted to a temporary folder first, so a failed download shouldn't affect the installed mod.
+- Downloads retry after interruptions and time out if they stall.
+- The Mod Browser loads categories faster and shows clearer error messages.
+- Buttons are disabled while Setup, Build or an update check is running, so they can't overlap.
+- Settings are saved with a backup copy, and restored from it if Config.json gets damaged.
+- Build checks that it's working in the right folders before clearing them.
+- UE4SS is updated to v4.0.0, and Blueprint (LogicMods) mods now switch on the UE4SS loader they need.
+- Updates to Unverum itself come from this repo's [releases](https://github.com/cdakotabrown/Unverum/releases).
+- Runs on .NET 10, with updated libraries.
 
 ## Supported Games
 - Dragon Ball FighterZ
