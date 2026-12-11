@@ -40,9 +40,26 @@ namespace Unverum
         private ObservableCollection<String> LauncherOptions = new ObservableCollection<String>(new string[] { "Executable", "Steam" });
         // Busy/idle state of the Mod Manager tab; the only thing that decides which manager controls are enabled
         private readonly ManagerStateMachine managerState = new ManagerStateMachine();
+        /// <summary>Fills both game dropdowns from <see cref="Games.All"/> (icon + name, same look as before).</summary>
+        private void PopulateGameBoxes()
+        {
+            foreach (var box in new[] { GameBox, GameFilterBox })
+            {
+                box.Items.Clear();
+                foreach (var game in Games.All)
+                {
+                    var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                    panel.Children.Add(new Image { Source = new BitmapImage(new Uri(game.IconUri)), Width = 27, Margin = new Thickness(4, 0, 10, 0) });
+                    panel.Children.Add(new TextBlock { Text = game.DisplayName, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Medium });
+                    box.Items.Add(new ComboBoxItem { Content = panel });
+                }
+            }
+            GameBox.SelectedIndex = 0;
+        }
         public MainWindow()
         {
             InitializeComponent();
+            PopulateGameBoxes();
             Global.logger = new Logger(ConsoleWindow);
             Global.config = new();
 
@@ -102,12 +119,7 @@ namespace Unverum
             if (Global.config.RightGridWidth != null)
                 MiddleGrid.ColumnDefinitions[2].Width = new GridLength((double)Global.config.RightGridWidth, GridUnitType.Star);
 
-            Global.games = new List<string>();
-            foreach (var item in GameBox.Items)
-            {
-                var game = (((item as ComboBoxItem).Content as StackPanel).Children[1] as TextBlock).Text.Trim().Replace(":", String.Empty);
-                Global.games.Add(game);
-            }
+            Global.games = Games.All.Select(g => g.Key).ToList();
 
             if (Global.config.Configs == null)
             {
@@ -120,7 +132,7 @@ namespace Unverum
             else
                 GameBox.SelectedIndex = Global.games.IndexOf(Global.config.CurrentGame);
 
-            if (GameBox.SelectedIndex == 7)
+            if (Games.AtIndex(GameBox.SelectedIndex)?.ShowDiscord == false)
                 DiscordButton.Visibility = Visibility.Collapsed;
 
             if (String.IsNullOrEmpty(Global.config.Configs[Global.config.CurrentGame].CurrentLoadout))
@@ -675,58 +687,12 @@ namespace Unverum
         }
         private void GameBanana_Click(object sender, RoutedEventArgs e)
         {
-            var id = "";
-            switch ((GameFilter)GameFilterBox.SelectedIndex)
-            {
-                case GameFilter.DBFZ:
-                    id = "6246";
-                    break;
-                case GameFilter.DBSZ:
-                    id = "21179";
-                    break;
-                case GameFilter.MHOJ2:
-                    id = "11605";
-                    break;
-                case GameFilter.GBVS:
-                    id = "8897";
-                    break;
-                case GameFilter.GBVSR:
-                    id = "19552";
-                    break;
-                case GameFilter.GGS:
-                    id = "11534";
-                    break;
-                case GameFilter.JF:
-                    id = "7019";
-                    break;
-                case GameFilter.KHIII:
-                    id = "9219";
-                    break;
-                case GameFilter.SN:
-                    id = "12028";
-                    break;
-                case GameFilter.ToA:
-                    id = "13821";
-                    break;
-                case GameFilter.DS:
-                    id = "14246";
-                    break;
-                case GameFilter.IM:
-                    id = "14247";
-                    break;
-                case GameFilter.SMTV:
-                    id = "14768";
-                    break;
-                case GameFilter.KOFXV:
-                    id = "15769";
-                    break;
-                case GameFilter.DNF:
-                    id = "16693";
-                    break;
-            }
+            var game = Games.AtIndex(GameFilterBox.SelectedIndex);
+            if (game == null)
+                return;
             try
             {
-                var ps = new ProcessStartInfo($"https://gamebanana.com/games/{id}")
+                var ps = new ProcessStartInfo(game.GameBananaUrl)
                 {
                     UseShellExecute = true,
                     Verb = "open"
@@ -742,17 +708,8 @@ namespace Unverum
         {
             try
             {
-                string discordLink;
                 var index = managerSelected ? GameBox.SelectedIndex : GameFilterBox.SelectedIndex;
-                switch (index)
-                {
-                    case 9:
-                        discordLink = "https://discord.gg/Se2XTnA";
-                        break;
-                    default:
-                        discordLink = "https://discord.gg/tgFrebr";
-                        break;
-                }
+                var discordLink = Games.AtIndex(index)?.DiscordLink ?? Games.DefaultDiscord;
                 var ps = new ProcessStartInfo(discordLink)
                 {
                     UseShellExecute = true,
@@ -1236,7 +1193,7 @@ namespace Unverum
             Button button = sender as Button;
             var item = button.DataContext as GameBananaRecord;
             new AltLinkWindow(item.AlternateFileSources, item.Title,
-                (((GameFilterBox.SelectedValue as ComboBoxItem).Content as StackPanel).Children[1] as TextBlock).Text.Trim().Replace(":", String.Empty),
+                Games.AtIndex(GameFilterBox.SelectedIndex)?.Key,
                 item.Link.AbsoluteUri).ShowDialog();
         }
         private void Homepage_Click(object sender, RoutedEventArgs e)
@@ -1374,7 +1331,7 @@ namespace Unverum
         private async void LoadBrowserCategories()
         {
             // Initialize categories and games
-            var gameIDS = new string[] { "6246", "21179", "11605", "8897", "19552", "11534", "7019", "9219", "12028", "13821", "14246", "14247", "14768", "15769", "16693" };
+            var gameIDS = Games.All.Select(g => g.GameBananaId).ToArray();
             var types = new string[] { "Mod", "Wip", "Sound" };
             // Fetch all game/type combinations in parallel (a few at a time) instead of one by one
             using var gate = new SemaphoreSlim(4);
@@ -1859,11 +1816,11 @@ namespace Unverum
             }
             try
             {
-                if (GameBox.SelectedIndex == 7)
+                if (Games.AtIndex(GameBox.SelectedIndex)?.ShowDiscord == false)
                     DiscordButton.Visibility = Visibility.Collapsed;
                 else
                     DiscordButton.Visibility = Visibility.Visible;
-                if (GameFilterBox.SelectedIndex == 1)
+                if ((GameFilter)GameFilterBox.SelectedIndex == GameFilter.DBSZ)
                     SZFilters.Visibility = Visibility.Visible;
                 else
                     SZFilters.Visibility = Visibility.Collapsed;
