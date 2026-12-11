@@ -184,8 +184,9 @@ namespace Unverum
             ModsWatcher.Deleted += OnModified;
             ModsWatcher.Renamed += OnModified;
 
-            RefreshAll();
-            Refresh();
+            var startupScan = ModScanner.Scan(CurrentModDirectory);
+            RefreshAll(startupScan);
+            Refresh(startupScan);
             ModsWatcher.EnableRaisingEvents = true;
 
             defaultFlow.Blocks.Add(ConvertToFlowParagraph(defaultText));
@@ -259,127 +260,58 @@ namespace Unverum
                 Activate();
             }
         }
+        private string CurrentModDirectory => $@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}";
+        // Extracting or deleting a mod fires a burst of watcher events; refresh once the burst is over
+        private DebouncedAction modsChanged;
         private void OnModified(object sender, FileSystemEventArgs e)
         {
-            Refresh();
-            Global.UpdateConfig();
-            // Bring window to front after download is done
-            App.Current.Dispatcher.Invoke((Action)delegate
+            modsChanged ??= new DebouncedAction(() => Dispatcher.BeginInvoke(RefreshInBackground), TimeSpan.FromMilliseconds(300));
+            modsChanged.Request();
+        }
+        // Scans the Mods folder off the UI thread, then updates the list on it
+        private async void RefreshInBackground()
+        {
+            try
             {
+                var directory = CurrentModDirectory;
+                var scan = await Task.Run(() => ModScanner.Scan(directory));
+                // The game may have been switched while scanning
+                if (directory != CurrentModDirectory)
+                    return;
+                Refresh(scan);
+                Global.UpdateConfig();
+                // Bring window to front after download is done
                 Activate();
-            });
+            }
+            catch (Exception ex)
+            {
+                Global.logger.WriteLine($"Couldn't refresh the mod list ({ex.Message})", LoggerType.Error);
+            }
         }
 
-        private async void Refresh()
+        /// <summary>Brings the current mod list in line with the Mods folder (one scan, reused if given).</summary>
+        private void Refresh(ModScan scan = null)
         {
-            var currentModDirectory = $@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}";
-            // Add new folders found in Mods to the ModList
-            foreach (var mod in Directory.GetDirectories(currentModDirectory))
-            {
-                if (Global.ModList.ToList().Where(x => x.name == Path.GetFileName(mod)).Count() == 0)
-                {
-                    Mod m = new Mod();
-                    m.name = Path.GetFileName(mod);
-                    m.enabled = false;
-                    App.Current.Dispatcher.Invoke((Action)delegate
-                    {
-                        Global.ModList.Add(m);
-                    });
-                    Global.logger.WriteLine($"Added {Path.GetFileName(mod)}", LoggerType.Info);
-                }
-            }
-            // Remove deleted folders that are still in the ModList
-            foreach (var mod in Global.ModList.ToList())
-            {
-                if (!Directory.GetDirectories(currentModDirectory).ToList().Select(x => Path.GetFileName(x)).Contains(mod.name))
-                {
-                    App.Current.Dispatcher.Invoke((Action)delegate
-                    {
-                        Global.ModList.Remove(mod);
-                    });
-                    Global.logger.WriteLine($"Deleted {mod.name}", LoggerType.Info);
-                    continue;
-                }
-                // Update all paks found
-                if (mod.paks == null)
-                    mod.paks = new();
-                foreach (var file in Directory.GetFiles($"{currentModDirectory}{Global.s}{mod.name}", "*.*", SearchOption.AllDirectories))
-                {
-                    if (Path.GetExtension(file).Equals(".pak", StringComparison.InvariantCultureIgnoreCase)
-                        && !mod.paks.ContainsKey(file))
-                        mod.paks.Add(file, true); // Enable all paks when first added
-                }
-                // Remove all paks that no longer exist
-                foreach (var pak in mod.paks.Keys)
-                {
-                    if (!File.Exists(pak))
-                        mod.paks.Remove(pak);
-                }
-            }
-
-            await Task.Run(() =>
-            {
-                App.Current.Dispatcher.Invoke((Action)delegate
-                {
-                    ModGrid.ItemsSource = Global.ModList;
-                    Stats.Text = $"{Global.ModList.Count} mods • {Directory.GetFiles($@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}", "*", SearchOption.AllDirectories).Length.ToString("N0")} files • " +
-                    $"{StringConverters.FormatSize(new DirectoryInfo($@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}").GetDirectorySize())} • v{version}";
-                });
-            });
+            scan ??= ModScanner.Scan(CurrentModDirectory);
+            var (added, removed) = ModScanner.Apply(scan, Global.ModList);
+            foreach (var name in added)
+                Global.logger.WriteLine($"Added {name}", LoggerType.Info);
+            foreach (var name in removed)
+                Global.logger.WriteLine($"Deleted {name}", LoggerType.Info);
+            ModGrid.ItemsSource = Global.ModList;
+            Stats.Text = $"{Global.ModList.Count} mods • {scan.FileCount:N0} files • {StringConverters.FormatSize(scan.Bytes)} • v{version}";
             Global.config.Configs[Global.config.CurrentGame].ModList = Global.ModList;
             Global.logger.WriteLine("Refreshed!", LoggerType.Info);
         }
-        private void RefreshAll()
+        /// <summary>Brings every loadout of the current game in line with the Mods folder.</summary>
+        private void RefreshAll(ModScan scan)
         {
-            var currentModDirectory = $@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}";
             var currlist = Global.config.Configs[Global.config.CurrentGame].CurrentLoadout;
             foreach (var list in Global.config.Configs[Global.config.CurrentGame].Loadouts)
             {
-                // Add new folders found in Mods to the ModList
-                foreach (var mod in Directory.GetDirectories(currentModDirectory))
-                {
-                    if (list.Value.ToList().Where(x => x.name == Path.GetFileName(mod)).Count() == 0)
-                    {
-                        Mod m = new Mod();
-                        m.name = Path.GetFileName(mod);
-                        m.enabled = false;
-                        App.Current.Dispatcher.Invoke((Action)delegate
-                        {
-                            list.Value.Add(m);
-                        });
-                    }
-                }
-                // Remove deleted folders that are still in the ModList
-                foreach (var mod in list.Value.ToList())
-                {
-                    if (!Directory.GetDirectories(currentModDirectory).ToList().Select(x => Path.GetFileName(x)).Contains(mod.name))
-                    {
-                        App.Current.Dispatcher.Invoke((Action)delegate
-                        {
-                            list.Value.Remove(mod);
-                        });
-                        continue;
-                    }
-                    // Update all paks found
-                    if (mod.paks == null)
-                        mod.paks = new();
-                    foreach (var file in Directory.GetFiles($"{currentModDirectory}{Global.s}{mod.name}", "*.*", SearchOption.AllDirectories))
-                    {
-                        if (Path.GetExtension(file).Equals(".pak", StringComparison.InvariantCultureIgnoreCase)
-                            && !mod.paks.ContainsKey(file))
-                            mod.paks.Add(file, true); // Enable all paks when first added
-                    }
-                    // Remove all paks that no longer exist
-                    foreach (var pak in mod.paks.Keys)
-                    {
-                        if (!File.Exists(pak))
-                            mod.paks.Remove(pak);
-                    }
-                }
-
+                ModScanner.Apply(scan, list.Value);
                 Global.logger.WriteLine($"Total {list.Value.Count} mods in {list.Key}", LoggerType.Info);
             }
-
             Global.config.Configs[Global.config.CurrentGame].CurrentLoadout = currlist;
             Global.config.Configs[Global.config.CurrentGame].ModList = Global.ModList;
         }
@@ -834,6 +766,7 @@ namespace Unverum
             Global.config.LeftGridWidth = MiddleGrid.ColumnDefinitions[0].Width.Value;
             Global.config.RightGridWidth = MiddleGrid.ColumnDefinitions[2].Width.Value;
             Global.UpdateConfig();
+            Global.FlushConfig();
             Application.Current.Shutdown();
         }
 
@@ -1865,8 +1798,9 @@ namespace Unverum
                 Directory.CreateDirectory(currentModDirectory);
                 ModsWatcher.Path = currentModDirectory;
                 Global.logger.WriteLine($"Game switched to {Global.config.CurrentGame}", LoggerType.Info);
-                RefreshAll();
-                Refresh();
+                var scan = ModScanner.Scan(currentModDirectory);
+                RefreshAll(scan);
+                Refresh(scan);
                 Global.UpdateConfig();
                 if (!IsLaunchReady())
                     Global.logger.WriteLine("Please click Setup before starting!", LoggerType.Warning);
