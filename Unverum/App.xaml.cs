@@ -37,8 +37,8 @@ namespace Unverum
         }
         /// <summary>
         /// Startup sequence:
-        /// 1. register the 1-click handler and create the main window;
-        /// 2. if no other Unverum is running, show the window and (unless launched by a 1-click link) check for a
+        /// 1. create the main window;
+        /// 2. if no other Unverum is running, register the 1-click handler, show the window and (unless launched by a 1-click link) check for a
         ///    self-update, closing the window if the updater was launched;
         /// 3. handle a 1-click link (an instance started only for it exits when done);
         /// 4. otherwise, if another Unverum is running, say so and exit.
@@ -48,12 +48,13 @@ namespace Unverum
             ShutdownMode = ShutdownMode.OnMainWindowClose;
 
             DispatcherUnhandledException += App_DispatcherUnhandledException;
-            RegistryConfig.InstallGBHandler();
             var args = StartupArgs.Parse(e.Args);
             MainWindow mw = new MainWindow();
             bool otherInstanceRunning = AlreadyRunning();
             if (!otherInstanceRunning)
             {
+                // After the window exists so any handler change shows up in its log
+                RegistryConfig.InstallGBHandler();
                 mw.Show();
                 if (args.CheckForSelfUpdate
                     && await AutoUpdater.CheckForUnverumUpdate(new CancellationTokenSource()) == SelfUpdateOutcome.Restarting)
