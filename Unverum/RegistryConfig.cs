@@ -50,6 +50,9 @@ namespace Unverum
         public static bool InstallGBHandler()
         {
             string appPath = Path.ChangeExtension(Assembly.GetExecutingAssembly().Location, ".exe");
+            // Opt-out kept from upstream installs: an empty .disable_gb1click file next to the exe
+            if (File.Exists(Path.Combine(Path.GetDirectoryName(appPath), ".disable_gb1click")))
+                return false;
 #if DEBUG
             const bool isDevBuild = true;
 #else
