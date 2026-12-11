@@ -35,13 +35,16 @@ namespace Unverum
                 Close();
         }
 
+        private readonly TransferRate rate = new();
         public void Report(DownloadProgress progress)
         {
             progressBar.Value = progress.Percentage * 100;
             taskBarItem.ProgressValue = progress.Percentage;
             progressTitle.Text = $"Downloading {progress.FileName}...";
+            rate.Add(DateTime.UtcNow, progress.DownloadedBytes);
             progressText.Text = $"{Math.Round(progress.Percentage * 100, 2)}% " +
-                $"({StringConverters.FormatSize(progress.DownloadedBytes)} of {StringConverters.FormatSize(progress.TotalBytes)})";
+                $"({StringConverters.FormatSize(progress.DownloadedBytes)} of {StringConverters.FormatSize(progress.TotalBytes)})" +
+                rate.Describe(progress.TotalBytes - progress.DownloadedBytes);
         }
 
         /// <summary>
