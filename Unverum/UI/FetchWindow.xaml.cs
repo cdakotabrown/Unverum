@@ -17,7 +17,8 @@ namespace Unverum
     /// </summary>
     public partial class FetchWindow : Window
     {
-        public bool success;
+        /// <summary>True once metadata was fetched and saved (cancelling or closing leaves it false).</summary>
+        public bool Fetched { get; private set; }
         public Mod _mod;
         public FetchWindow(Mod mod)
         {
@@ -74,7 +75,7 @@ namespace Unverum
                     metadata.lastupdate = record.DateUpdated;
                     string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
                     File.WriteAllText($@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}{Global.s}{_mod.name}{Global.s}mod.json", metadataString);
-                    success = true;
+                    Fetched = true;
                     Close();
                 }
                 catch (Exception ex)

@@ -35,26 +35,41 @@ namespace Unverum
             catch { }
             return running;
         }
+        /// <summary>
+        /// Startup sequence:
+        /// 1. register the 1-click handler and create the main window;
+        /// 2. if no other Unverum is running, show the window and (unless launched by a 1-click link) check for a
+        ///    self-update, closing the window if the updater was launched;
+        /// 3. handle a 1-click link (an instance started only for it exits when done);
+        /// 4. otherwise, if another Unverum is running, say so and exit.
+        /// </summary>
         protected async override void OnStartup(StartupEventArgs e)
         {
             ShutdownMode = ShutdownMode.OnMainWindowClose;
 
             DispatcherUnhandledException += App_DispatcherUnhandledException;
             RegistryConfig.InstallGBHandler();
+            var args = StartupArgs.Parse(e.Args);
             MainWindow mw = new MainWindow();
-            bool running = AlreadyRunning();
-            if (!running)
+            bool otherInstanceRunning = AlreadyRunning();
+            if (!otherInstanceRunning)
             {
                 mw.Show();
-                // Only check for updates if Unverum wasn't launched by 1-click install button
-                if (e.Args.Length == 0)
-                    if (await AutoUpdater.CheckForUnverumUpdate(new CancellationTokenSource()))
-                        mw.Close();
+                if (args.CheckForSelfUpdate
+                    && await AutoUpdater.CheckForUnverumUpdate(new CancellationTokenSource()) == SelfUpdateOutcome.Restarting)
+                {
+                    mw.Close();
+                    return;
+                }
             }
-            if (e.Args.Length > 1 && e.Args[0] == "-download")
-                new ModDownloader().Download(e.Args[1], running);
-            else if (running)
+            if (args.OneClickLine != null)
+                new ModDownloader().Download(args.OneClickLine, otherInstanceRunning);
+            else if (otherInstanceRunning)
+            {
                 MessageBox.Show("Unverum is already running", "Warning", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+                // The main window was never shown, so closing it can't end this instance
+                Shutdown();
+            }
         }
         private static void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
         {

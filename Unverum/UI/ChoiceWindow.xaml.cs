@@ -22,7 +22,8 @@ namespace Unverum.UI
     /// </summary>
     public partial class ChoiceWindow : Window
     {
-        public int? choice = null;
+        /// <summary>The Index of the chosen option, or null if the window was cancelled.</summary>
+        public int? SelectedIndex { get; private set; }
         public ChoiceWindow(List<Choice> choices, string title = null)
         {
             InitializeComponent();
@@ -34,7 +35,7 @@ namespace Unverum.UI
         {
             Button button = sender as Button;
             var item = button.DataContext as Choice;
-            choice = item.Index;
+            SelectedIndex = item.Index;
             Close();
         }
 

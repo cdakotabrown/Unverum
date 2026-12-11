@@ -934,7 +934,7 @@ namespace Unverum
                 {
                     FetchWindow fw = new FetchWindow(row);
                     fw.ShowDialog();
-                    if (fw.success)
+                    if (fw.Fetched)
                         ShowMetadata(row.name);
                 }
         }
@@ -1037,7 +1037,7 @@ namespace Unverum
             });
             var choice = new ChoiceWindow(choices);
             choice.ShowDialog();
-            if (choice.choice != null && (int)choice.choice == 0)
+            if (choice.SelectedIndex == 0)
             {
                 var nameWindow = new EditWindow(null, true);
                 nameWindow.ShowDialog();
@@ -1063,7 +1063,7 @@ namespace Unverum
                     }
                 }
             }
-            else if (choice.choice != null && (int)choice.choice == 1)
+            else if (choice.SelectedIndex == 1)
             {
                 var folderName = $"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}";
                 if (Directory.Exists(folderName))
@@ -1667,10 +1667,10 @@ namespace Unverum
                 }
                 choice = new ChoiceWindow(choices, $"Launcher Options for {Global.config.CurrentGame}");
                 choice.ShowDialog();
-                if (choice.choice != null)
+                if (choice.SelectedIndex != null)
                 {
-                    Global.config.Configs[Global.config.CurrentGame].LauncherOptionIndex = (int)choice.choice;
-                    LauncherOptionsBox.SelectedIndex = (int)choice.choice;
+                    Global.config.Configs[Global.config.CurrentGame].LauncherOptionIndex = choice.SelectedIndex.Value;
+                    LauncherOptionsBox.SelectedIndex = choice.SelectedIndex.Value;
                 }
                 else if (!Global.config.CurrentGame.Equals("Shin Megami Tensei V", StringComparison.InvariantCultureIgnoreCase))
                 {
@@ -1771,9 +1771,9 @@ namespace Unverum
             {
                 var choice = new ChoiceWindow(choices, $"Loadout Options for {Global.config.CurrentGame}");
                 choice.ShowDialog();
-                if (choice.choice != null)
+                if (choice.SelectedIndex != null)
                 {
-                    switch ((int)choice.choice)
+                    switch (choice.SelectedIndex.Value)
                     {
                         // Add new loadout
                         case 0:

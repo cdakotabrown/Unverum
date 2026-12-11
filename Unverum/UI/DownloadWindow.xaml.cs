@@ -9,7 +9,8 @@ namespace Unverum
     /// </summary>
     public partial class DownloadWindow : Window
     {
-        public bool YesNo = false;
+        /// <summary>True only if the user pressed Yes (closing the window declines).</summary>
+        public bool Confirmed { get; private set; }
         public DownloadWindow(GameBananaAPIV4 record)
         {
             InitializeComponent();
@@ -32,8 +33,7 @@ namespace Unverum
         }
         private void Yes_Click(object sender, RoutedEventArgs e)
         {
-            YesNo = true;
-            
+            Confirmed = true;
             Close();
         }
         private void No_Click(object sender, RoutedEventArgs e)
