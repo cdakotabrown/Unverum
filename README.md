@@ -55,6 +55,11 @@ dotnet build Unverum.sln -c Release
 ```
 The app is built to `Unverum/bin/Release/net10.0-windows/Unverum.exe`.
 
+### Development
+- **Tests:** `dotnet test` runs everything, including live checks against GameBanana and GitHub. Use `dotnet test -- --filter-not-trait "Category=Live"` to run offline.
+- **Adding a game:** add a row to `Unverum/Games.cs` and a matching `GameFilter` value, plus its Setup logic.
+- **Releasing:** bump `<FileVersion>` in `Unverum/Unverum.csproj`, then push a matching tag (e.g. `v2.7.1`). GitHub Actions builds, tests and publishes the release, and installed copies offer the update on their next launch.
+
 ### Before you start
 If your game already has mods installed, move them into Unverum's Mods folder for that game (use the **Open Mods Folder** button), one folder per mod. The mod list is built from those folder names.
 
