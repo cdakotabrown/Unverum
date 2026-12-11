@@ -35,6 +35,9 @@ namespace Unverum
         public double? Height { get; set; }
         public double? Width { get; set; }
         public bool Maximized { get; set; }
+        /// <summary>Check GameBanana for mod updates on startup and on game switch. Off unless set in Config.json;
+        /// the Update Mods button always checks.</summary>
+        public bool CheckModUpdatesOnLaunch { get; set; }
     }
     public class GameConfig
     {

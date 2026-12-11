@@ -193,7 +193,8 @@ namespace Unverum
             DescriptionWindow.Document = defaultFlow;
             ShowPreview(null);
 
-            _ = RunUpdateCheck();
+            if (Global.config.CheckModUpdatesOnLaunch)
+                _ = RunUpdateCheck();
             _ = Task.Run(ImageCache.TrimDisk);
         }
         private void WindowLoaded(object sender, RoutedEventArgs e)
@@ -1841,11 +1842,12 @@ namespace Unverum
                 ShowPreview(null);
 
                 // Hands SwitchingGame over to CheckingUpdates; the check returns the window to Idle when done
-                _ = RunUpdateCheck();
+                if (Global.config.CheckModUpdatesOnLaunch)
+                    _ = RunUpdateCheck();
             }
             finally
             {
-                // Still switching only if something above threw before the update check started
+                // Still switching if updates aren't checked automatically, or if something above threw first
                 if (managerState.State == ManagerState.SwitchingGame)
                     ReturnToIdle();
             }
