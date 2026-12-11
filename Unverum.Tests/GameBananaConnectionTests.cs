@@ -72,15 +72,6 @@ namespace Unverum.Tests
         }
 
         [Fact]
-        public async Task SelfUpdateEndpointResponds()
-        {
-            var item = await Net.GetJsonAsync<GameBananaItem>("https://api.gamebanana.com/Core/Item/Data?itemtype=Tool&itemid=7162&fields=" +
-                "Updates().bSubmissionHasUpdates(),Updates().aGetLatestUpdates(),Files().aFiles()&return_keys=1");
-            Assert.NotNull(item);
-            Assert.NotNull(item.Files);
-        }
-
-        [Fact]
         public async Task ModFileDownloads()
         {
             var ids = (await FetchFeed()).Select(r => int.Parse(r.Link.Segments[2].TrimEnd('/'))).Distinct().Take(15).ToList();

@@ -18,7 +18,8 @@ Unverum is a mod manager that downloads, installs, updates and manages mods for 
 - **Safer 1-click installs and dialogs.** Malformed 1-click links are rejected cleanly, progress windows always close, and a second copy of Unverum exits properly instead of lingering in the background.
 - **Runs on .NET 10** (the original targets .NET 6, which is out of support), with updated dependencies including a SharpCompress version without known vulnerabilities.
 
-> **Note:** Unverum's built-in self-updater still checks the *original* Unverum release on GameBanana. If it offers to update, choosing **No** keeps this fork's fixes.
+- **Self-updates come from this fork.** Unverum checks this repo's [GitHub releases](https://github.com/cdakotabrown/Unverum/releases) on launch, so updating never replaces the fork with the original version.
+- **Config.json can't be corrupted by a crash.** Settings are saved atomically with a backup, and an unreadable config is restored from the backup instead of silently resetting your setup and loadouts.
 
 ## Supported Games
 - Dragon Ball FighterZ
@@ -36,6 +37,9 @@ Unverum is a mod manager that downloads, installs, updates and manages mods for 
 - Shin Megami Tensei V
 - The King of Fighters XV
 - DNF Duel
+
+## Download
+Grab the latest `Unverum-vX.Y.Z.zip` from the [Releases page](https://github.com/cdakotabrown/Unverum/releases/latest), extract it anywhere, and run `Unverum.exe`. After that, Unverum updates itself.
 
 ## Getting Started
 ### Prerequisites

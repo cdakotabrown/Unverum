@@ -19,7 +19,7 @@ namespace Unverum
 {
     public class AutoUpdater
     {
-        private sealed record AvailableUpdate(GameBananaItemUpdate Update, string Version, GameBananaItemFile File);
+        internal sealed record AvailableUpdate(GameBananaItemUpdate Update, string Version, GameBananaItemFile File);
 
         /// <summary>
         /// Self-update: check -> changelog prompt -> download -> prepare -> launch the updater.
@@ -59,28 +59,49 @@ namespace Unverum
             }
         }
 
-        /// <summary>The newer version on GameBanana, or null if Unverum is up to date.</summary>
+        // This fork publishes builds as GitHub releases (see .github/workflows/release.yml).
+        // The original Unverum's GameBanana page would replace the fork with upstream, so it isn't used.
+        internal const string ReleasesUrl = "https://api.github.com/repos/cdakotabrown/Unverum/releases/latest";
+
+        /// <summary>The newer release on GitHub, or null if Unverum is up to date.</summary>
         private static async Task<AvailableUpdate> FindUpdate()
         {
-            // Get Version Number
             var localVersion = FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location).FileVersion;
-            var requestUrl = $"https://api.gamebanana.com/Core/Item/Data?itemtype=Tool&itemid=7162&fields=Updates().bSubmissionHasUpdates()," +
-                $"Updates().aGetLatestUpdates(),Files().aFiles()&return_keys=1";
-            GameBananaItem response = await Net.GetJsonAsync<GameBananaItem>(requestUrl);
-            if (response == null)
+            GitHubRelease release;
+            try
             {
-                MessageBox.Show("Error whilst checking for Unverum update: No response from GameBanana API");
+                release = await Net.GetJsonAsync<GitHubRelease>(ReleasesUrl);
+            }
+            catch (HttpStatusException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // No releases published yet
                 return null;
             }
-            if (response.HasUpdates != true)
+            return ParseRelease(release, localVersion);
+        }
+
+        /// <summary>Turns a GitHub release into an update if it's newer than localVersion and has a zip package.</summary>
+        internal static AvailableUpdate ParseRelease(GitHubRelease release, string localVersion)
+        {
+            if (release == null || release.Draft || release.Prerelease || string.IsNullOrEmpty(release.TagName))
                 return null;
-            GameBananaItemUpdate[] updates = response.Updates;
-            string updateTitle = updates[0].Title;
-            Match onlineVersionMatch = Regex.Match(updateTitle, @"(?<version>([0-9]+\.?)+)[^a-zA-Z]");
-            string onlineVersion = onlineVersionMatch.Success ? onlineVersionMatch.Value : null;
-            if (!UpdateAvailable(onlineVersion, localVersion))
+            var onlineVersion = release.TagName.TrimStart('v', 'V');
+            if (!Version.TryParse(onlineVersion, out _) || !UpdateAvailable(onlineVersion, localVersion))
                 return null;
-            return new AvailableUpdate(updates[0], onlineVersion, response.Files.ElementAt(0).Value);
+            var asset = release.Assets?.FirstOrDefault(x => x.Name != null
+                && x.Name.StartsWith("Unverum", StringComparison.OrdinalIgnoreCase)
+                && x.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+            if (asset == null)
+                return null;
+            var update = new GameBananaItemUpdate
+            {
+                Title = release.Name ?? release.TagName,
+                Version = "",
+                Text = release.Body ?? "",
+                Changes = Array.Empty<GameBananaItemUpdateChange>(),
+            };
+            var file = new GameBananaItemFile { FileName = asset.Name, DownloadUrl = asset.DownloadUrl, Filesize = asset.Size };
+            return new AvailableUpdate(update, onlineVersion, file);
         }
 
         private static async Task<DownloadOutcome> DownloadUnverum(string uri, string fileName, string version, CancellationTokenSource cancellationToken)
@@ -96,11 +117,11 @@ namespace Unverum
             if (result.Outcome == DownloadOutcome.Completed)
             {
                 // Rename the file to the version so the update package can be found
-                File.Move($@"{folder}{Global.s}{fileName}", $@"{folder}{Global.s}{version}.7z", true);
+                File.Move($@"{folder}{Global.s}{fileName}", $@"{folder}{Global.s}{version}{Path.GetExtension(fileName)}", true);
             }
             return result.Outcome;
         }
-        private static bool UpdateAvailable(string onlineVersion, string localVersion)
+        internal static bool UpdateAvailable(string onlineVersion, string localVersion)
         {
             if (onlineVersion is null || localVersion is null)
             {
@@ -128,12 +149,10 @@ namespace Unverum
             {
                 if (!int.TryParse(onlineVersionParts[i], out _))
                 {
-                    MessageBox.Show($"Couldn't parse {onlineVersion}");
                     return false;
                 }
                 if (!int.TryParse(localVersionParts[i], out _))
                 {
-                    MessageBox.Show($"Couldn't parse {localVersion}");
                     return false;
                 }
                 if (int.Parse(onlineVersionParts[i]) > int.Parse(localVersionParts[i]))

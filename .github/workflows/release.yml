@@ -1,0 +1,37 @@
+name: Release
+
+# Push a tag like v2.7.0 to build and publish a release. The tag must match
+# <FileVersion> in Unverum/Unverum.csproj; the in-app updater compares the two.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check tag matches project version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $version = ([xml](Get-Content Unverum/Unverum.csproj)).Project.PropertyGroup.FileVersion | Where-Object { $_ } | Select-Object -First 1
+          if (-not $version.StartsWith($tag)) { throw "Tag v$tag doesn't match FileVersion $version in Unverum.csproj" }
+      - name: Test
+        run: dotnet test Unverum.sln -c Release --filter "Category!=Live"
+      - name: Publish
+        run: dotnet publish Unverum/Unverum.csproj -c Release -r win-x64 --self-contained false -o publish/Unverum
+      - name: Package
+        shell: pwsh
+        # The self-updater expects a single top-level Unverum folder inside the zip
+        run: Compress-Archive -Path publish/Unverum -DestinationPath "Unverum-${{ github.ref_name }}.zip"
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" "Unverum-${{ github.ref_name }}.zip" --title "Unverum ${{ github.ref_name }}" --generate-notes

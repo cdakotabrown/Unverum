@@ -302,4 +302,29 @@ namespace Unverum
         [JsonPropertyName("_sCaption")]
         public string Caption { get; set; }
     }
+    // GitHub "latest release" API response (used by the self-updater)
+    public class GitHubRelease
+    {
+        [JsonPropertyName("tag_name")]
+        public string TagName { get; set; }
+        [JsonPropertyName("name")]
+        public string Name { get; set; }
+        [JsonPropertyName("body")]
+        public string Body { get; set; }
+        [JsonPropertyName("draft")]
+        public bool Draft { get; set; }
+        [JsonPropertyName("prerelease")]
+        public bool Prerelease { get; set; }
+        [JsonPropertyName("assets")]
+        public List<GitHubReleaseAsset> Assets { get; set; }
+    }
+    public class GitHubReleaseAsset
+    {
+        [JsonPropertyName("name")]
+        public string Name { get; set; }
+        [JsonPropertyName("browser_download_url")]
+        public string DownloadUrl { get; set; }
+        [JsonPropertyName("size")]
+        public long Size { get; set; }
+    }
 }

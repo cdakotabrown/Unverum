@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build Unverum.sln -c Release -warnaserror
+      - name: Unit tests
+        run: dotnet test Unverum.sln -c Release --no-build --filter "Category!=Live"
+      # Checks every GameBanana/GitHub endpoint the app uses still works. Informational:
+      # an outage on their side shouldn't block merging.
+      - name: Live connection tests
+        continue-on-error: true
+        run: dotnet test Unverum.sln -c Release --no-build --filter "Category=Live"
