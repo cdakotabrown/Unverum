@@ -102,7 +102,8 @@ namespace Unverum
                     && paks.ContainsKey(path) && paks[path])
                 {
                     var newPath = path.Replace(sourcePath, targetPath).Replace(".pak", "_9_P.pak");
-                    ModFiles.Place(path, newPath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(newPath));
+                    File.Copy(path, newPath, true);
                     if (defaultSig != null)
                     {
                         var sig = Path.ChangeExtension(path, ".sig");
@@ -124,8 +125,8 @@ namespace Unverum
                     {
                         var utoc = Path.ChangeExtension(path, ".utoc");
                         var ucas = Path.ChangeExtension(path, ".ucas");
-                        ModFiles.Place(utoc, utoc.Replace(sourcePath, targetPath).Replace(".utoc", "_9_P.utoc"));
-                        ModFiles.Place(ucas, ucas.Replace(sourcePath, targetPath).Replace(".ucas", "_9_P.ucas"));
+                        File.Copy(utoc, utoc.Replace(sourcePath, targetPath).Replace(".utoc", "_9_P.utoc"), true);
+                        File.Copy(ucas, ucas.Replace(sourcePath, targetPath).Replace(".ucas", "_9_P.ucas"), true);
                     }
                     counter++;
                 }
@@ -338,7 +339,8 @@ namespace Unverum
                     foreach (var logicMod in Directory.GetFiles(logicModDirectory, "*", SearchOption.AllDirectories))
                     {
                         var newPath = logicMod.Replace(logicModDirectory, LogicModsFolder);
-                        ModFiles.Place(logicMod, newPath);
+                        Directory.CreateDirectory(Path.GetDirectoryName(newPath));
+                        File.Copy(logicMod, newPath, true);
                         Global.logger.WriteLine($"Copying over {logicMod} to {newPath}", LoggerType.Info);
                         ue4ss = true;
                         logicMods = true;
