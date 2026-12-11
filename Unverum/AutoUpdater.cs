@@ -19,129 +19,86 @@ namespace Unverum
 {
     public class AutoUpdater
     {
-        private static ProgressBox progressBox;
+        private sealed record AvailableUpdate(GameBananaItemUpdate Update, string Version, GameBananaItemFile File);
 
-        public static async Task<bool> CheckForUnverumUpdate(CancellationTokenSource cancellationToken)
+        /// <summary>
+        /// Self-update: check -> changelog prompt -> download -> prepare -> launch the updater.
+        /// <see cref="SelfUpdateOutcome.Restarting"/> means the updater is running and Unverum must close.
+        /// </summary>
+        public static async Task<SelfUpdateOutcome> CheckForUnverumUpdate(CancellationTokenSource cancellationToken)
         {
-            // Get Version Number
-            var localVersion = FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location).FileVersion;
             try
             {
-                var requestUrl = $"https://api.gamebanana.com/Core/Item/Data?itemtype=Tool&itemid=7162&fields=Updates().bSubmissionHasUpdates()," +
-                    $"Updates().aGetLatestUpdates(),Files().aFiles()&return_keys=1";
-                GameBananaItem response = await Net.GetJsonAsync<GameBananaItem>(requestUrl);
-                if (response == null)
+                var available = await FindUpdate();
+                if (available == null)
+                    return SelfUpdateOutcome.UpToDate;
+                ChangelogBox notification = new ChangelogBox(available.Update, "Unverum", $"A new version of Unverum is available (v{available.Version})!", null);
+                notification.ShowDialog();
+                if (notification.Result != ChangelogChoice.Accepted)
+                    return SelfUpdateOutcome.Declined;
+                if (!Version.TryParse(available.Version, out Version version))
                 {
-                   MessageBox.Show("Error whilst checking for Unverum update: No response from GameBanana API");
-                    return false;
+                    MessageBox.Show($"Error parsing {available.Version}!\nCancelling update.", "Notification", MessageBoxButton.OK);
+                    return SelfUpdateOutcome.Failed;
                 }
-                if (response.HasUpdates != null && (bool)response.HasUpdates)
-                {
-                    GameBananaItemUpdate[] updates = response.Updates;
-                    string updateTitle = updates[0].Title;
-                    Match onlineVersionMatch = Regex.Match(updateTitle, @"(?<version>([0-9]+\.?)+)[^a-zA-Z]");
-                    string onlineVersion = null;
-                    if (onlineVersionMatch.Success)
-                    {
-                        onlineVersion = onlineVersionMatch.Value;
-                    }
-                    if (UpdateAvailable(onlineVersion, localVersion))
-                    {
-                        ChangelogBox notification = new ChangelogBox(updates[0], "Unverum", $"A new version of Unverum is available (v{onlineVersion})!", null);
-                        notification.ShowDialog();
-                        notification.Activate();
-                        if (notification.YesNo)
-                        {
-                            Dictionary<String, GameBananaItemFile> files = response.Files;
-                            string downloadUrl = files.ElementAt(0).Value.DownloadUrl;
-                            string fileName = files.ElementAt(0).Value.FileName;
-                            // Download the update
-                            if (!await DownloadUnverum(downloadUrl, fileName, onlineVersion, new Progress<DownloadProgress>(ReportUpdateProgress), cancellationToken))
-                                return false;
-                            // Notify that the update is about to happen
-                            MessageBox.Show($"Finished downloading {fileName}!\nUnverum will now restart.", "Notification", MessageBoxButton.OK);
-                            // Update Unverum
-                            UpdateManager updateManager = new UpdateManager(new LocalPackageResolver($"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate"), new ZipExtractor());
-                            if (!Version.TryParse(onlineVersion, out Version version))
-                            {
-                                MessageBox.Show($"Error parsing {onlineVersion}!\nCancelling update.", "Notification", MessageBoxButton.OK);
-                                return false;
-                            }
-                            // Updates and restarts Unverum
-                            await updateManager.PrepareUpdateAsync(version);
-                            updateManager.LaunchUpdater(version);
-                            return true;
-                        }
-                    }
-                }
+                var downloaded = await DownloadUnverum(available.File.DownloadUrl, available.File.FileName, available.Version, cancellationToken);
+                if (downloaded != DownloadOutcome.Completed)
+                    return downloaded == DownloadOutcome.Cancelled ? SelfUpdateOutcome.Cancelled : SelfUpdateOutcome.Failed;
+                // Notify that the update is about to happen
+                MessageBox.Show($"Finished downloading {available.File.FileName}!\nUnverum will now restart.", "Notification", MessageBoxButton.OK);
+                // Updates and restarts Unverum
+                UpdateManager updateManager = new UpdateManager(new LocalPackageResolver($"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate"), new ZipExtractor());
+                await updateManager.PrepareUpdateAsync(version);
+                updateManager.LaunchUpdater(version);
+                return SelfUpdateOutcome.Restarting;
             }
             catch (Exception e)
             {
                 Global.logger.WriteLine($"Unable to check for Unverum update ({Net.Describe(e)})", LoggerType.Error);
-            }
-            return false;
-        }
-        private static async Task<bool> DownloadUnverum(string uri, string fileName, string version, Progress<DownloadProgress> progress, CancellationTokenSource cancellationToken)
-        {
-            try
-            {
-                // Create the downloads folder if necessary
-                if (!Directory.Exists(@$"{Global.assemblyLocation}{Global.s}Downloads"))
-                {
-                    Directory.CreateDirectory(@$"{Global.assemblyLocation}{Global.s}Downloads");
-                }
-                // Create the downloads folder if necessary
-                if (!Directory.Exists(@$"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate"))
-                {
-                    Directory.CreateDirectory(@$"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate");
-                }
-                progressBox = new ProgressBox(cancellationToken);
-                progressBox.progressBar.Value = 0;
-                progressBox.progressText.Text = $"Downloading {fileName}";
-                progressBox.Title = "Unverum Update Progress";
-                progressBox.finished = false;
-                progressBox.Show();
-                progressBox.Activate();
-                // Write and download the file
-                await Net.DownloadFileAsync(uri, $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate{Global.s}{fileName}", fileName, progress, cancellationToken.Token);
-                // Rename the file
-                File.Move($@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate{Global.s}{fileName}", $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate{Global.s}{version}.7z", true);
-                progressBox.Close();
-                return true;
-            }
-            catch (OperationCanceledException)
-            {
-                // Remove the file is it will be a partially downloaded one and close up
-                File.Delete(@$"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate{Global.s}{fileName}");
-                if (progressBox != null)
-                {
-                    progressBox.finished = true;
-                    progressBox.Close();
-                }
-                return false;
-            }
-            catch (Exception e)
-            {
-                if (progressBox != null)
-                {
-                    progressBox.finished = true;
-                    progressBox.Close();
-                }
-                Global.logger.WriteLine($"Error whilst downloading Unverum update {fileName} ({Net.Describe(e)})", LoggerType.Error);
-                return false;
+                return SelfUpdateOutcome.Failed;
             }
         }
-        private static void ReportUpdateProgress(DownloadProgress progress)
+
+        /// <summary>The newer version on GameBanana, or null if Unverum is up to date.</summary>
+        private static async Task<AvailableUpdate> FindUpdate()
         {
-            if (progress.Percentage == 1)
+            // Get Version Number
+            var localVersion = FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location).FileVersion;
+            var requestUrl = $"https://api.gamebanana.com/Core/Item/Data?itemtype=Tool&itemid=7162&fields=Updates().bSubmissionHasUpdates()," +
+                $"Updates().aGetLatestUpdates(),Files().aFiles()&return_keys=1";
+            GameBananaItem response = await Net.GetJsonAsync<GameBananaItem>(requestUrl);
+            if (response == null)
             {
-                progressBox.finished = true;
+                MessageBox.Show("Error whilst checking for Unverum update: No response from GameBanana API");
+                return null;
             }
-            progressBox.progressBar.Value = progress.Percentage * 100;
-            progressBox.taskBarItem.ProgressValue = progress.Percentage;
-            progressBox.progressTitle.Text = $"Downloading {progress.FileName}...";
-            progressBox.progressText.Text = $"{Math.Round(progress.Percentage * 100, 2)}% " +
-                $"({StringConverters.FormatSize(progress.DownloadedBytes)} of {StringConverters.FormatSize(progress.TotalBytes)})";
+            if (response.HasUpdates != true)
+                return null;
+            GameBananaItemUpdate[] updates = response.Updates;
+            string updateTitle = updates[0].Title;
+            Match onlineVersionMatch = Regex.Match(updateTitle, @"(?<version>([0-9]+\.?)+)[^a-zA-Z]");
+            string onlineVersion = onlineVersionMatch.Success ? onlineVersionMatch.Value : null;
+            if (!UpdateAvailable(onlineVersion, localVersion))
+                return null;
+            return new AvailableUpdate(updates[0], onlineVersion, response.Files.ElementAt(0).Value);
+        }
+
+        private static async Task<DownloadOutcome> DownloadUnverum(string uri, string fileName, string version, CancellationTokenSource cancellationToken)
+        {
+            var folder = $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}UnverumUpdate";
+            Directory.CreateDirectory(folder);
+            var result = await ProgressBox.DownloadAsync(uri, $@"{folder}{Global.s}{fileName}", fileName, "Unverum Update Progress", cancellationToken);
+            if (result.Outcome == DownloadOutcome.Failed)
+            {
+                Global.logger.WriteLine($"Error whilst downloading Unverum update {fileName} ({Net.Describe(result.Error)})", LoggerType.Error);
+                return DownloadOutcome.Failed;
+            }
+            if (result.Outcome == DownloadOutcome.Completed)
+            {
+                // Rename the file to the version so the update package can be found
+                File.Move($@"{folder}{Global.s}{fileName}", $@"{folder}{Global.s}{version}.7z", true);
+            }
+            return result.Outcome;
         }
         private static bool UpdateAvailable(string onlineVersion, string localVersion)
         {

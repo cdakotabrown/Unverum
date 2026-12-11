@@ -15,8 +15,8 @@ namespace Unverum.UI
     /// </summary>
     public partial class ChangelogBox : Window
     {
-        public bool YesNo = false;
-        public bool Skip = false;
+        /// <summary>Declined unless the user pressed Yes or Skip (closing the window declines).</summary>
+        public ChangelogChoice Result { get; private set; } = ChangelogChoice.Declined;
 
         public ChangelogBox(GameBananaItemUpdate update, string packageName, string text, Uri preview, bool skip = false)
         {
@@ -61,12 +61,12 @@ namespace Unverum.UI
         }
         private void YesButton_Click(object sender, RoutedEventArgs e)
         {
-            YesNo = true;
+            Result = ChangelogChoice.Accepted;
             Close();
         }
         private void Skip_Button_Click(object sender, RoutedEventArgs e)
         {
-            Skip = true;
+            Result = ChangelogChoice.Skipped;
             Close();
         }
 

@@ -21,31 +21,28 @@ namespace Unverum.UI
     /// </summary>
     public partial class UpdateFileBox : Window
     {
-        public string chosenFileUrl;
-        public string chosenFileName;
-        public string chosenFileDescription;
-        public bool selectedDownloadAll;
-        public UpdateFileBox(List<GameBananaItemFile> files, string packageName)
+        /// <summary>The chosen file, all files, or none if the window was cancelled.</summary>
+        public FileSelection Result { get; private set; } = FileSelection.None;
+        public UpdateFileBox(List<GameBananaItemFile> files, string packageName, bool allowDownloadAll = true)
         {
             InitializeComponent();
-            selectedDownloadAll = false;
             FileList.ItemsSource = files;
             TitleBox.Text = packageName;
+            if (!allowDownloadAll)
+                DownloadAllButton.Visibility = Visibility.Collapsed;
         }
 
         private void SelectButton_Click(object sender, RoutedEventArgs e)
         {
             Button button = sender as Button;
             var item = button.DataContext as GameBananaItemFile;
-            chosenFileUrl = item.DownloadUrl;
-            chosenFileName = item.FileName;
-            chosenFileDescription = item.Description;
+            Result = FileSelection.Single(item);
             Close();
         }
 
         private void DownloadAll_Click(object sender, RoutedEventArgs e)
         {
-            selectedDownloadAll = true;
+            Result = FileSelection.All;
             Close();
         }
 

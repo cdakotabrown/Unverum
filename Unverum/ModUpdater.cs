@@ -18,8 +18,6 @@ namespace Unverum
 {
     public static class ModUpdater
     {
-        private static ProgressBox progressBox;
-        private static int updateCounter;
         // GameBanana's Multi endpoint gets slow (and returns 504s) when asked for many
         // records at once with heavy fields like _aFiles, so keep batches small.
         private const int BatchSize = 20;
@@ -31,7 +29,6 @@ namespace Unverum
 
         public async static void CheckForUpdates(string path, MainWindow main)
         {
-            updateCounter = 0;
             try
             {
                 if (!Directory.Exists(path))
@@ -73,6 +70,7 @@ namespace Unverum
                 var results = await FetchItems(mods, cancellationToken.Token);
 
                 var failed = 0;
+                var tally = new UpdateTally();
                 foreach (var mod in mods)
                 {
                     if (!results.TryGetValue((mod.Type, mod.Id), out var item))
@@ -82,8 +80,9 @@ namespace Unverum
                     }
                     try
                     {
-                        await ModUpdate(item, mod.Folder, mod.Metadata, new Progress<DownloadProgress>(ReportUpdateProgress),
-                            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken.Token));
+                        // Closing a progress box cancels only that mod's download
+                        using var modCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken.Token);
+                        tally.Add(await ModUpdate(item, mod.Folder, mod.Metadata, modCancellation));
                     }
                     catch (Exception e)
                     {
@@ -92,10 +91,7 @@ namespace Unverum
                 }
                 if (failed > 0)
                     Global.logger.WriteLine($"Couldn't check {failed} of {mods.Count} mods for updates (see errors above).", LoggerType.Warning);
-                if (updateCounter == 0)
-                    Global.logger.WriteLine("No updates available.", LoggerType.Info);
-                else
-                    Global.logger.WriteLine("Done checking for updates!", LoggerType.Info);
+                Global.logger.WriteLine(tally.Summary, LoggerType.Info);
             }
             catch (Exception e)
             {
@@ -202,164 +198,101 @@ namespace Unverum
             var match = System.Text.RegularExpressions.Regex.Match(body, $@"{type}\.(\d+)");
             return match.Success && int.TryParse(match.Groups[1].Value, out id);
         }
-        private static void ReportUpdateProgress(DownloadProgress progress)
+        private static void SaveMetadata(string mod, Metadata metadata)
         {
-            if (progress.Percentage == 1)
-            {
-                progressBox.finished = true;
-            }
-            progressBox.progressBar.Value = progress.Percentage * 100;
-            progressBox.taskBarItem.ProgressValue = progress.Percentage;
-            progressBox.progressTitle.Text = $"Downloading {progress.FileName}...";
-            progressBox.progressText.Text = $"{Math.Round(progress.Percentage * 100, 2)}% " +
-                $"({StringConverters.FormatSize(progress.DownloadedBytes)} of {StringConverters.FormatSize(progress.TotalBytes)})";
+            string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText($@"{mod}{Global.s}mod.json", metadataString);
         }
-        private static async Task ModUpdate(GameBananaAPIV4 item, string mod, Metadata metadata, Progress<DownloadProgress> progress, CancellationTokenSource cancellationToken)
+        /// <summary>
+        /// Check one mod against its GameBanana data and, if there is a newer update, offer it:
+        /// changelog prompt -> file choice -> (alternate sources) -> download -> extract.
+        /// </summary>
+        private static async Task<ModUpdateOutcome> ModUpdate(GameBananaAPIV4 item, string mod, Metadata metadata, CancellationTokenSource cancellationToken)
         {
-            // If lastupdate doesn't exist, add one
+            var name = Path.GetFileName(mod);
             var hasUpdates = item.HasUpdates == true && item.Updates != null && item.Updates.Length > 0;
+            // If lastupdate doesn't exist, add one so future updates can be detected
             if (metadata.lastupdate == null)
             {
-                if (hasUpdates)
-                    metadata.lastupdate = item.Updates[0].DateAdded;
-                else
-                    metadata.lastupdate = new DateTime(1970, 1, 1);
-                string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText($@"{mod}{Global.s}mod.json", metadataString);
-                return;
+                metadata.lastupdate = hasUpdates ? item.Updates[0].DateAdded : new DateTime(1970, 1, 1);
+                SaveMetadata(mod, metadata);
+                return ModUpdateOutcome.NoUpdate;
             }
-            if (hasUpdates)
-            {
-                var update = item.Updates[0];
-                // Compares dates of last update to current
-                if (DateTime.Compare((DateTime)metadata.lastupdate, update.DateAdded) < 0)
-                {
-                    ++updateCounter;
-                    // Display the changelog and confirm they want to update
-                    Global.logger.WriteLine($"An update is available for {Path.GetFileName(mod)}!", LoggerType.Info);
-                    ChangelogBox changelogBox = new ChangelogBox(update, Path.GetFileName(mod), $"A new update is available for {Path.GetFileName(mod)}", item.Image, true);
-                    changelogBox.Activate();
-                    changelogBox.ShowDialog();
-                    if (changelogBox.Skip)
-                    {
-                        if (File.Exists($@"{mod}{Global.s}mod.json"))
-                        {
-                            Global.logger.WriteLine($"Skipped update for {Path.GetFileName(mod)}...", LoggerType.Info);
-                            metadata.lastupdate = update.DateAdded;
-                            string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
-                            File.WriteAllText($@"{mod}{Global.s}mod.json", metadataString);
-                        }
-                        return;
-                    }
-                    if (!changelogBox.YesNo)
-                    {
-                        Global.logger.WriteLine($"Declined update for {Path.GetFileName(mod)}...", LoggerType.Info);
-                        return;
-                    }
-                    // Download the update
-                    var files = item.Files ?? new List<GameBananaItemFile>();
-                    string downloadUrl = null, fileName = null;
+            if (!hasUpdates)
+                return ModUpdateOutcome.NoUpdate;
+            var update = item.Updates[0];
+            // Compares dates of last update to current
+            if (DateTime.Compare((DateTime)metadata.lastupdate, update.DateAdded) >= 0)
+                return ModUpdateOutcome.NoUpdate;
 
-                    if (files.Count > 1)
-                    {
-                        UpdateFileBox fileBox = new UpdateFileBox(files.ToList(), Path.GetFileName(mod));
-                        fileBox.Activate();
-                        fileBox.ShowDialog();
-                        downloadUrl = fileBox.chosenFileUrl;
-                        fileName = fileBox.chosenFileName;
-                        if (File.Exists($@"{mod}{Global.s}mod.json"))
-                        {
-                            metadata.filedescription = fileBox.chosenFileDescription;
-                            string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
-                            File.WriteAllText($@"{mod}{Global.s}mod.json", metadataString);
-                        }
-                    }
-                    else if (files.Count == 1)
-                    {
-                        downloadUrl = files.ElementAt(0).DownloadUrl;
-                        fileName = files.ElementAt(0).FileName;
-                        if (File.Exists($@"{mod}{Global.s}mod.json"))
-                        {
-                            metadata.filedescription = files.ElementAt(0).Description;
-                            string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
-                            File.WriteAllText($@"{mod}{Global.s}mod.json", metadataString);
-                        }
-                    }
-                    else
-                    {
-                        Global.logger.WriteLine($"An update is available for {Path.GetFileName(mod)} but no downloadable files are available directly from GameBanana.", LoggerType.Info);
-                    }
-                    if (item.AlternateFileSources != null)
-                    {
-                        var choice = MessageBox.Show($"Alternate file sources were found for {Path.GetFileName(mod)}! Would you like to manually update?", "Unverum", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                        if (choice == MessageBoxResult.Yes)
-                        {
-                            new AltLinkWindow(item.AlternateFileSources, Path.GetFileName(mod), Global.config.CurrentGame, metadata.homepage.AbsoluteUri, true).ShowDialog();
-                            return;
-                        }
-                    }
-                    if (downloadUrl != null && fileName != null)
-                    {
-                        await DownloadFile(downloadUrl, fileName, mod, item, progress, cancellationToken);
-                    }
-                    else
-                    {
-                        Global.logger.WriteLine($"Cancelled update for {Path.GetFileName(mod)}", LoggerType.Info);
-                    }
-                }
-            }
-        }
-        private static async Task DownloadFile(string uri, string fileName, string mod, GameBananaAPIV4 item, Progress<DownloadProgress> progress, CancellationTokenSource cancellationToken)
-        {
-            try
+            // Display the changelog and confirm they want to update
+            Global.logger.WriteLine($"An update is available for {name}!", LoggerType.Info);
+            ChangelogBox changelogBox = new ChangelogBox(update, name, $"A new update is available for {name}", item.Image, true);
+            changelogBox.Activate();
+            changelogBox.ShowDialog();
+            switch (changelogBox.Result)
             {
-                // Create the downloads folder if necessary
-                Directory.CreateDirectory($@"{Global.assemblyLocation}{Global.s}Downloads");
-                // Download the file if it doesn't already exist
-                if (File.Exists($@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}"))
-                {
-                    try
+                case ChangelogChoice.Skipped:
+                    if (File.Exists($@"{mod}{Global.s}mod.json"))
                     {
-                        File.Delete($@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}");
+                        Global.logger.WriteLine($"Skipped update for {name}...", LoggerType.Info);
+                        metadata.lastupdate = update.DateAdded;
+                        SaveMetadata(mod, metadata);
                     }
-                    catch (Exception e)
-                    {
-                        Global.logger.WriteLine($"Couldn't delete the already existing {Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName} ({e.Message})",
-                            LoggerType.Error);
-                        return;
-                    }
-                }
-                progressBox = new ProgressBox(cancellationToken);
-                progressBox.progressBar.Value = 0;
-                progressBox.finished = false;
-                progressBox.Title = $"Download Progress";
-                progressBox.Show();
-                progressBox.Activate();
-                // Write and download the file
-                await Net.DownloadFileAsync(uri, $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}", fileName, progress, cancellationToken.Token);
-                progressBox.Close();
-                await ExtractFile(fileName, mod, item);
+                    return ModUpdateOutcome.Skipped;
+                case ChangelogChoice.Declined:
+                    Global.logger.WriteLine($"Declined update for {name}...", LoggerType.Info);
+                    return ModUpdateOutcome.Declined;
             }
-            catch (OperationCanceledException)
+
+            // Choose the file to download
+            var files = item.Files ?? new List<GameBananaItemFile>();
+            var selection = FileSelection.Automatic(files);
+            if (selection == null)
             {
-                // Remove the file is it will be a partially downloaded one and close up
-                File.Delete($@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}");
-                if (progressBox != null)
-                {
-                    progressBox.finished = true;
-                    progressBox.Close();
-                }
-                return;
+                // An update replaces the mod's files with a single archive, so "download all" isn't offered
+                UpdateFileBox fileBox = new UpdateFileBox(files, name, allowDownloadAll: false);
+                fileBox.Activate();
+                fileBox.ShowDialog();
+                selection = fileBox.Result;
             }
-            catch (Exception e)
+            else if (files.Count == 0)
+                Global.logger.WriteLine($"An update is available for {name} but no downloadable files are available directly from GameBanana.", LoggerType.Info);
+            var file = selection.Kind == FileSelectionKind.Single ? selection.Resolve(files).FirstOrDefault() : null;
+            if (file != null && File.Exists($@"{mod}{Global.s}mod.json"))
             {
-                if (progressBox != null)
-                {
-                    progressBox.finished = true;
-                    progressBox.Close();
-                }
-                Global.logger.WriteLine($"Error whilst downloading {fileName} ({Net.Describe(e)}), {Path.GetFileName(mod)} was left unchanged", LoggerType.Error);
+                metadata.filedescription = file.Description;
+                SaveMetadata(mod, metadata);
             }
+
+            if (item.AlternateFileSources != null)
+            {
+                var choice = MessageBox.Show($"Alternate file sources were found for {name}! Would you like to manually update?", "Unverum", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (choice == MessageBoxResult.Yes)
+                {
+                    new AltLinkWindow(item.AlternateFileSources, name, Global.config.CurrentGame, metadata.homepage.AbsoluteUri, true).ShowDialog();
+                    return ModUpdateOutcome.ManualUpdate;
+                }
+            }
+            if (file == null)
+            {
+                Global.logger.WriteLine($"Cancelled update for {name}", LoggerType.Info);
+                return ModUpdateOutcome.Cancelled;
+            }
+
+            // Download and install the update
+            Directory.CreateDirectory($@"{Global.assemblyLocation}{Global.s}Downloads");
+            var result = await ProgressBox.DownloadAsync(file.DownloadUrl, $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{file.FileName}", file.FileName,
+                "Download Progress", cancellationToken);
+            switch (result.Outcome)
+            {
+                case DownloadOutcome.Cancelled:
+                    return ModUpdateOutcome.Cancelled;
+                case DownloadOutcome.Failed:
+                    Global.logger.WriteLine($"Error whilst downloading {file.FileName} ({Net.Describe(result.Error)}), {name} was left unchanged", LoggerType.Error);
+                    return ModUpdateOutcome.Failed;
+            }
+            return await ExtractFile(file.FileName, mod, item) ? ModUpdateOutcome.Updated : ModUpdateOutcome.Failed;
         }
 
         private static void ClearDirectory(string path)
@@ -378,9 +311,10 @@ namespace Unverum
                 di.Delete();
             }
         }
-        private static async Task ExtractFile(string fileName, string output, GameBananaAPIV4 item)
+        /// <summary>Replace the mod's files with the downloaded archive's. Returns whether the mod was updated.</summary>
+        private static async Task<bool> ExtractFile(string fileName, string output, GameBananaAPIV4 item)
         {
-            await Task.Run(() =>
+            return await Task.Run(() =>
             {
                 string _ArchiveSource = $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}";
                 // Extract somewhere temporary first so a corrupt archive can't wipe the installed mod
@@ -388,7 +322,7 @@ namespace Unverum
                 try
                 {
                     if (!File.Exists(_ArchiveSource))
-                        return;
+                        return false;
                     Directory.CreateDirectory(staging);
                     var options = new ExtractionOptions() { ExtractFullPath = true, Overwrite = true };
                     if (Path.GetExtension(_ArchiveSource).Equals(".7z", StringComparison.InvariantCultureIgnoreCase))
@@ -437,10 +371,12 @@ namespace Unverum
                         File.WriteAllText($@"{output}{Global.s}mod.json", metadataString);
                     }
                     Global.logger.WriteLine($"Updated {Path.GetFileName(output)}!", LoggerType.Info);
+                    return true;
                 }
                 catch (Exception e)
                 {
                     Global.logger.WriteLine($"Couldn't extract {fileName}, {Path.GetFileName(output)} was left unchanged. ({e.Message})", LoggerType.Error);
+                    return false;
                 }
                 finally
                 {
