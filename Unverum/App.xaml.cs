@@ -13,27 +13,28 @@ namespace Unverum
     {
         protected static bool AlreadyRunning()
         {
-            bool running = false;
-            try
+            using var currentProcess = Process.GetCurrentProcess();
+            var currentPath = currentProcess.MainModule?.FileName;
+            foreach (var p in Process.GetProcessesByName(currentProcess.ProcessName))
             {
-                // Getting collection of process  
-                Process currentProcess = Process.GetCurrentProcess();
-
-                // Check with other process already running   
-                foreach (var p in Process.GetProcesses())
+                using (p)
                 {
-                    if (p.Id != currentProcess.Id) // Check running process   
+                    if (p.Id == currentProcess.Id)
+                        continue;
+                    try
                     {
-                        if (p.ProcessName.Equals(currentProcess.ProcessName) && p.MainModule.FileName.Equals(currentProcess.MainModule.FileName))
-                        {
-                            running = true;
-                            break;
-                        }
+                        if (string.Equals(p.MainModule?.FileName, currentPath, StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                    catch (Exception)
+                    {
+                        // Can't inspect it (e.g. running as administrator): assume it's another Unverum rather than risk
+                        // two instances writing the same Config.json
+                        return true;
                     }
                 }
             }
-            catch { }
-            return running;
+            return false;
         }
         /// <summary>
         /// Startup sequence:

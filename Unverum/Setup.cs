@@ -13,6 +13,21 @@ namespace Unverum
 {
     public static class Setup
     {
+        /// <summary>A Steam game's install folder from the registry, or null if it isn't installed through Steam.</summary>
+        private static string SteamInstallLocation(string steamAppId)
+        {
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App {steamAppId}");
+                var location = key?.GetValue("InstallLocation") as string;
+                return String.IsNullOrEmpty(location) ? null : location;
+            }
+            catch (Exception e)
+            {
+                Global.logger?.WriteLine($"Couldn't read Steam's install location for app {steamAppId} ({e.Message})", LoggerType.Warning);
+                return null;
+            }
+        }
         public static string GetMD5Checksum(string filename)
         {
             using (var md5 = MD5.Create())
@@ -99,15 +114,9 @@ namespace Unverum
             // Get install path from registry
             if (steamId != null && !epic)
             {
-                try
-                {
-                    var key = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App {steamId}");
-                    if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
-                        defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}{exe}";
-                }
-                catch (Exception)
-                {
-                }
+                var steamPath = SteamInstallLocation(steamId);
+                if (steamPath != null)
+                    defaultPath = $"{steamPath}{Global.s}{exe}";
             }
             if (!File.Exists(defaultPath))
             {
@@ -151,25 +160,9 @@ namespace Unverum
         public static bool GBVSR()
         {
             var defaultPath = @"C:\Program Files (x86)\Steam\steamapps\common\Granblue Fantasy Versus Rising\GBVSR.exe";
-            try
-            {
-                var key = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 2157560");
-                if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
-                    defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}GBVSR.exe";
-            }
-            catch (Exception)
-            {
-                try
-                {
-                    var key = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 2667960");
-                    if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
-                        defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}GBVSR.exe";
-                }
-                catch (Exception)
-                {
-
-                }
-            }
+            var steamPath = SteamInstallLocation("2157560") ?? SteamInstallLocation("2667960");
+            if (steamPath != null)
+                defaultPath = $"{steamPath}{Global.s}GBVSR.exe";
             if (!File.Exists(defaultPath))
             {
                 Global.logger.WriteLine($"Couldn't find install path in registry, select path to exe instead", LoggerType.Warning);
@@ -204,15 +197,9 @@ namespace Unverum
         public static bool Win64FolderSetup(string exe, string projectName, string gameName, string steamId)
         {
             var defaultPath = $@"C:\Program Files (x86)\Steam\steamapps\common\{gameName}\{projectName}\Binaries\Win64\{exe}";
-            try
-            {
-                var key = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App {steamId}");
-                if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
-                    defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}{projectName}{Global.s}Binaries{Global.s}Win64{Global.s}{exe}";
-            }
-            catch (Exception)
-            {
-            }
+            var steamPath = SteamInstallLocation(steamId);
+            if (steamPath != null)
+                defaultPath = $"{steamPath}{Global.s}{projectName}{Global.s}Binaries{Global.s}Win64{Global.s}{exe}";
             if (!File.Exists(defaultPath))
             {
                 Global.logger.WriteLine($"Couldn't find install path in registry, select path to exe instead", LoggerType.Warning);
@@ -289,15 +276,9 @@ namespace Unverum
         public static bool JF()
         {
             var defaultPath = @"C:\Program Files (x86)\Steam\steamapps\common\JUMP FORCE\JUMP_FORCE.exe";
-            try
-            {
-                var key = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 816020");
-                if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
-                    defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}JUMP_FORCE.exe";
-            }
-            catch (Exception)
-            {
-            }
+            var steamPath = SteamInstallLocation("816020");
+            if (steamPath != null)
+                defaultPath = $"{steamPath}{Global.s}JUMP_FORCE.exe";
             if (!File.Exists(defaultPath))
             {
                 Global.logger.WriteLine($"Couldn't find install path in registry, select path to exe instead", LoggerType.Warning);
@@ -334,15 +315,9 @@ namespace Unverum
         public static bool DBFZ()
         {
             var defaultPath = @"C:\Program Files (x86)\Steam\steamapps\common\DRAGON BALL FighterZ\DBFighterZ.exe";
-            try
-            {
-                var key = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 678950");
-                if (!String.IsNullOrEmpty(key.GetValue("InstallLocation") as string))
-                    defaultPath = $"{key.GetValue("InstallLocation") as string}{Global.s}DBFighterZ.exe";
-            }
-            catch (Exception)
-            {
-            }
+            var steamPath = SteamInstallLocation("678950");
+            if (steamPath != null)
+                defaultPath = $"{steamPath}{Global.s}DBFighterZ.exe";
             if (!File.Exists(defaultPath))
             {
                 Global.logger.WriteLine($"Couldn't find install path in registry, select path to exe instead", LoggerType.Warning);
