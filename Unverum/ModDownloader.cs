@@ -190,7 +190,7 @@ namespace Unverum
                         if (!File.Exists($@"{ArchiveDestination}{Global.s}mod.json"))
                         {
                             string metadataString = JsonSerializer.Serialize(createMetadata(), new JsonSerializerOptions { WriteIndented = true });
-                            File.WriteAllText($@"{ArchiveDestination}{Global.s}mod.json", metadataString);
+                            SafeFile.WriteAllTextAtomic($@"{ArchiveDestination}{Global.s}mod.json", metadataString);
                         }
                     }
                     catch (Exception e)

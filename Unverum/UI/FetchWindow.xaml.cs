@@ -74,7 +74,7 @@ namespace Unverum
                     metadata.caticon = record.Category.Icon;
                     metadata.lastupdate = record.DateUpdated;
                     string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
-                    File.WriteAllText($@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}{Global.s}{_mod.name}{Global.s}mod.json", metadataString);
+                    SafeFile.WriteAllTextAtomic($@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}{Global.s}{_mod.name}{Global.s}mod.json", metadataString);
                     Fetched = true;
                     Close();
                 }

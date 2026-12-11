@@ -22,10 +22,9 @@ namespace Unverum
         public static void UpdateConfig()
         {
             config.Configs[config.CurrentGame].Loadouts[config.Configs[config.CurrentGame].CurrentLoadout] = ModList;
-            string configString = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
             try
             {
-                File.WriteAllText($@"{assemblyLocation}{s}Config.json", configString);
+                ConfigStore.Save(ConfigStore.DefaultPath, config);
             }
             catch (Exception e)
             {

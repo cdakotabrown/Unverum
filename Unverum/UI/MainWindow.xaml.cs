@@ -52,12 +52,24 @@ namespace Unverum
 
             Global.logger.WriteLine($"Launched Unverum Mod Manager v{version}!", LoggerType.Info);
             // Get Global.config if it exists
-            if (File.Exists($@"{Global.assemblyLocation}{Global.s}Config.json"))
+            var configLoad = ConfigStore.Load(ConfigStore.DefaultPath);
+            Global.config = configLoad.Config;
+            switch (configLoad.Status)
+            {
+                case ConfigLoadStatus.RecoveredFromBackup:
+                    Global.logger.WriteLine($"Config.json couldn't be read ({configLoad.Error}), restored your last saved settings from Config.json.bak. " +
+                        $"The unreadable file was kept as {Path.GetFileName(configLoad.SetAsidePath)}.", LoggerType.Warning);
+                    break;
+                case ConfigLoadStatus.Corrupt:
+                    MessageBox.Show($"Unverum couldn't read Config.json ({configLoad.Error}) and there was no usable backup, so it's starting with default settings.\n\n" +
+                        (configLoad.SetAsidePath != null ? $"Your old file was kept as {Path.GetFileName(configLoad.SetAsidePath)} next to Unverum.exe." : ""),
+                        "Unverum", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    break;
+            }
+            if (configLoad.Status == ConfigLoadStatus.Loaded || configLoad.Status == ConfigLoadStatus.RecoveredFromBackup)
             {
                 try
                 {
-                    var configString = File.ReadAllText($@"{Global.assemblyLocation}{Global.s}Config.json");
-                    Global.config = JsonSerializer.Deserialize<Config>(configString);
                     foreach (var game in Global.config.Configs.Keys)
                     {
                         if (Global.config.Configs[game].FirstOpen && !Global.config.Configs[game].LauncherOptionConverted)

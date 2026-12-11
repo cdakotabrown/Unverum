@@ -537,7 +537,7 @@ namespace Unverum
                             jsonArray.Add(JsonFile);
                         jsonObject["Unverum"] = jsonArray;
                         string updatedJson = jsonObject.ToJsonString();
-                        File.WriteAllText($"{ZSJsonPath}{Global.s}JsonFiles.json", updatedJson);
+                        SafeFile.WriteAllTextAtomic($"{ZSJsonPath}{Global.s}JsonFiles.json", updatedJson);
                     }
                 }
             }

@@ -185,7 +185,7 @@ namespace Unverum
         private static void SaveMetadata(string mod, Metadata metadata)
         {
             string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText($@"{mod}{Global.s}mod.json", metadataString);
+            SafeFile.WriteAllTextAtomic($@"{mod}{Global.s}mod.json", metadataString);
         }
         /// <summary>
         /// Check one mod against its GameBanana data and, if there is a newer update, offer it:
@@ -352,7 +352,7 @@ namespace Unverum
                         metadata.caticon = item.Category?.Icon;
                         metadata.lastupdate = item.DateUpdated;
                         string metadataString = JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true });
-                        File.WriteAllText($@"{output}{Global.s}mod.json", metadataString);
+                        SafeFile.WriteAllTextAtomic($@"{output}{Global.s}mod.json", metadataString);
                     }
                     Global.logger.WriteLine($"Updated {Path.GetFileName(output)}!", LoggerType.Info);
                     return true;
