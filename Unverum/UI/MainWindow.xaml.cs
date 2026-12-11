@@ -191,11 +191,10 @@ namespace Unverum
 
             defaultFlow.Blocks.Add(ConvertToFlowParagraph(defaultText));
             DescriptionWindow.Document = defaultFlow;
-            var bitmap = new BitmapImage(new Uri("pack://application:,,,/Unverum;component/Assets/unverumpreview.png"));
-            Preview.Source = bitmap;
-            PreviewBG.Source = null;
+            ShowPreview(null);
 
             _ = RunUpdateCheck();
+            _ = Task.Run(ImageCache.TrimDisk);
         }
         private void WindowLoaded(object sender, RoutedEventArgs e)
         {
@@ -1032,9 +1031,7 @@ namespace Unverum
             if (mod == null || !File.Exists($"{Global.assemblyLocation}{Global.s}Mods{Global.s}{Global.config.CurrentGame}{Global.s}{mod}{Global.s}mod.json"))
             {
                 DescriptionWindow.Document = defaultFlow;
-                var bitmap = new BitmapImage(new Uri("pack://application:,,,/Unverum;component/Assets/unverumpreview.png"));
-                Preview.Source = bitmap;
-                PreviewBG.Source = null;
+                ShowPreview(null);
             }
             else
             {
@@ -1048,18 +1045,18 @@ namespace Unverum
                     para.Inlines.Add($"Submitter: ");
                     if (metadata.avi != null && metadata.avi.ToString().Length > 0)
                     {
-                        BitmapImage bm = new BitmapImage(metadata.avi);
                         Image image = new Image();
-                        image.Source = bm;
+                        CachedImage.SetDecodeHeight(image, 70);
+                        CachedImage.SetSource(image, metadata.avi);
                         image.Height = 35;
                         para.Inlines.Add(image);
                         para.Inlines.Add(" ");
                     }
                     if (metadata.upic != null && metadata.upic.ToString().Length > 0)
                     {
-                        BitmapImage bm = new BitmapImage(metadata.upic);
                         Image image = new Image();
-                        image.Source = bm;
+                        CachedImage.SetDecodeHeight(image, 50);
+                        CachedImage.SetSource(image, metadata.upic);
                         image.Height = 25;
                         para.Inlines.Add(image);
                     }
@@ -1067,28 +1064,14 @@ namespace Unverum
                         para.Inlines.Add(metadata.submitter);
                     descFlow.Blocks.Add(para);
                 }
-                if (metadata.preview != null)
-                {
-                    var bitmap = new BitmapImage();
-                    bitmap.BeginInit();
-                    bitmap.UriSource = metadata.preview;
-                    bitmap.EndInit();
-                    Preview.Source = bitmap;
-                    PreviewBG.Source = bitmap;
-                }
-                else
-                {
-                    var bitmap = new BitmapImage(new Uri("pack://application:,,,/Unverum;component/Assets/unverumpreview.png"));
-                    Preview.Source = bitmap;
-                    PreviewBG.Source = null;
-                }
+                ShowPreview(metadata.preview);
                 para = new Paragraph();
                 para.Inlines.Add("Category: ");
                 if (metadata.caticon != null && metadata.caticon.ToString().Length > 0)
                 {
-                    BitmapImage bm = new BitmapImage(metadata.caticon);
                     Image image = new Image();
-                    image.Source = bm;
+                    CachedImage.SetDecodeHeight(image, 40);
+                    CachedImage.SetSource(image, metadata.caticon);
                     image.Width = 20;
                     para.Inlines.Add(image);
                 }
@@ -1243,14 +1226,31 @@ namespace Unverum
             Grid.SetColumnSpan(DescText, 1);
             ImagePanel.Visibility = Visibility.Visible;
             var media = carousel.Current;
-            var image = new BitmapImage(new Uri($"{media.Base}/{media.File}"));
-            Screenshot.Source = image;
-            BigScreenshot.Source = image;
+            var image = new Uri($"{media.Base}/{media.File}");
+            CachedImage.SetSource(Screenshot, image);
+            CachedImage.SetSource(BigScreenshot, image);
+            PrefetchNeighbours();
             CaptionText.Text = media.Caption;
             BigCaptionText.Text = media.Caption;
             var captionVisibility = String.IsNullOrEmpty(media.Caption) ? Visibility.Collapsed : Visibility.Visible;
             CaptionText.Visibility = captionVisibility;
             BigCaptionText.Visibility = captionVisibility;
+        }
+        private static readonly Uri LogoUri = new("pack://application:,,,/Unverum;component/Assets/unverumpreview.png");
+        // Manager preview panel: the mod's picture with a blurred copy behind it, or the Unverum logo
+        private void ShowPreview(Uri preview)
+        {
+            CachedImage.SetSource(Preview, preview ?? LogoUri);
+            CachedImage.SetSource(PreviewBG, preview);
+        }
+        // Start loading the screenshots either side of the current one so arrowing through is instant
+        private void PrefetchNeighbours()
+        {
+            var carousel = browser.Carousel;
+            if (!carousel.CanNavigate)
+                return;
+            foreach (var i in new[] { (carousel.Index + 1) % carousel.Count, (carousel.Index - 1 + carousel.Count) % carousel.Count })
+                _ = ImageCache.GetAsync(new Uri($"{carousel[i].Base}/{carousel[i].File}"));
         }
         private readonly BrowserState browser = new();
         private bool managerSelected => browser.ActiveTab == AppTab.Manager;
@@ -1838,9 +1838,7 @@ namespace Unverum
                 LauncherOptionsBox.SelectedIndex = Global.config.Configs[Global.config.CurrentGame].LauncherOptionIndex;
 
                 DescriptionWindow.Document = defaultFlow;
-                var bitmap = new BitmapImage(new Uri("pack://application:,,,/Unverum;component/Assets/unverumpreview.png"));
-                Preview.Source = bitmap;
-                PreviewBG.Source = null;
+                ShowPreview(null);
 
                 // Hands SwitchingGame over to CheckingUpdates; the check returns the window to Idle when done
                 _ = RunUpdateCheck();

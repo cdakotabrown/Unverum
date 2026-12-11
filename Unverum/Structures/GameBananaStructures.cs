@@ -90,6 +90,10 @@ namespace Unverum
         [JsonIgnore]
         public Uri Image => Media.Where(x => x.Type == "image").ToList().Count > 0 ? new Uri($"{Media[0].Base}/{Media[0].File}")
             : new Uri("https://images.gamebanana.com/static/img/DefaultEmbeddables/Sound.jpg");
+        // For feed tiles: the small copy when GameBanana has one
+        [JsonIgnore]
+        public Uri Thumbnail => Media != null && Media.Any(x => x.Type == "image") && !String.IsNullOrEmpty(Media[0].File530)
+            ? new Uri($"{Media[0].Base}/{Media[0].File530}") : Image;
         [JsonPropertyName("_aPreviewMedia")]
         public List<GameBananaImage> Media { get; set; }
         [JsonPropertyName("_sDescription")]
@@ -192,6 +196,10 @@ namespace Unverum
         [JsonIgnore]
         public Uri Image => Media.Where(x => x.Type == "image").ToList().Count > 0 ? new Uri($"{Media[0].Base}/{Media[0].File}") 
             : new Uri("https://images.gamebanana.com/static/img/DefaultEmbeddables/Sound.jpg");
+        // For feed tiles: the small copy when GameBanana has one
+        [JsonIgnore]
+        public Uri Thumbnail => Media != null && Media.Any(x => x.Type == "image") && !String.IsNullOrEmpty(Media[0].File530)
+            ? new Uri($"{Media[0].Base}/{Media[0].File530}") : Image;
         [JsonPropertyName("_aPreviewMedia")]
         public List<GameBananaImage> Media { get; set; }
         [JsonPropertyName("_sDescription")]
@@ -299,6 +307,9 @@ namespace Unverum
         public Uri Base { get; set; }
         [JsonPropertyName("_sFile")]
         public Uri File { get; set; }
+        // 530px-wide copy GameBanana makes for the first images of a submission; much smaller than File
+        [JsonPropertyName("_sFile530")]
+        public string File530 { get; set; }
         [JsonPropertyName("_sCaption")]
         public string Caption { get; set; }
     }

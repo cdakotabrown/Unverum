@@ -322,6 +322,7 @@ namespace Unverum
         public bool HasItems => items.Count > 0;
         public bool CanNavigate => items.Count > 1;
         public T Current => HasItems ? items[Index] : default;
+        public T this[int index] => items[index];
 
         public void Load(IEnumerable<T> newItems)
         {

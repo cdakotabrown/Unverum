@@ -23,11 +23,7 @@ namespace Unverum.UI
             InitializeComponent();
             if (preview != null)
             {
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.UriSource = preview;
-                bitmap.EndInit();
-                PreviewImage.Source = bitmap;
+                CachedImage.SetSource(PreviewImage, preview);
                 PreviewImage.Visibility = Visibility.Visible;
             }
             else

@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:dd="urn:gong-wpf-dragdrop"
+        xmlns:local="clr-namespace:Unverum"
         xmlns:fa5="http://schemas.fontawesome.com/icons/"
         Background="#131313"
         Title="Unverum" SizeChanged="OnResize"
@@ -63,7 +64,7 @@
                             </Style>
                         </Rectangle.Style>
                     </Rectangle>
-                    <Image Margin="5,10,5,5" Source="{Binding Path=Image,Mode=OneWay,IsAsync=True}" Height="168" Panel.ZIndex="2"  VerticalAlignment="Center" Stretch="Uniform">
+                    <Image Margin="5,10,5,5" local:CachedImage.Source="{Binding Path=Thumbnail}" Height="168" Panel.ZIndex="2"  VerticalAlignment="Center" Stretch="Uniform">
                         <Image.Style>
                             <Style TargetType="{x:Type Image}">
                                 <Setter Property="Effect">
@@ -84,7 +85,7 @@
                     </Image>
                     <Rectangle Height="168" Panel.ZIndex="1" Fill="Black" Stretch="UniformToFill" Margin="5,10,5,5" VerticalAlignment="Center">
                         <Rectangle.OpacityMask>
-                            <ImageBrush ImageSource="{Binding Path=Image,Mode=OneWay,IsAsync=True}"/>
+                            <ImageBrush local:CachedImage.Source="{Binding Path=Thumbnail}"/>
                         </Rectangle.OpacityMask>
                     </Rectangle>
                     <TextBlock x:Name="Title" Margin="5" Grid.Row="1" FontWeight="Medium" TextTrimming="WordEllipsis" Background="Transparent" VerticalAlignment="Center"  Foreground="#f2f2f2" Text="{Binding Path=Title}"/>
@@ -101,7 +102,7 @@
                     </Popup>
                     <fa5:ImageAwesome Name="LoadingBar" Foreground="#006ac1" Grid.Row="0" Icon="Solid_Spinner" Height="50" VerticalAlignment="Center" HorizontalAlignment="Center" Spin="True" SpinDuration="2"/>
                     <StackPanel Grid.Row="2" Margin="10,-5,10,5" Orientation="Horizontal">
-                        <Image VerticalAlignment="Center" Source="{Binding Path=Owner.Avatar}" Margin="0,0,10,0" Height="35"/>
+                        <Image VerticalAlignment="Center" local:CachedImage.Source="{Binding Path=Owner.Avatar}" local:CachedImage.DecodeHeight="70" Margin="0,0,10,0" Height="35"/>
                         <TextBlock VerticalAlignment="Center" Foreground="#909090" Text="{Binding Path=Owner.Name}">
                             <TextBlock.Style>
                                 <Style TargetType="{x:Type TextBlock}">
@@ -114,14 +115,14 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <Image VerticalAlignment="Center" Source="{Binding Path=Owner.Upic}" Height="25"/>
+                        <Image VerticalAlignment="Center" local:CachedImage.Source="{Binding Path=Owner.Upic}" local:CachedImage.DecodeHeight="50" Height="25"/>
                     </StackPanel>
                     <Grid Name="CatGrid" HorizontalAlignment="Center" Grid.Row="5" Background="Transparent">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition/>
                         </Grid.ColumnDefinitions>
-                        <Image Name="CatIcon" Grid.Column="0" VerticalAlignment="Center" Source="{Binding Path=Category.Icon}" Margin="0,0,10,0" Stretch="Uniform" Height="35" Width="35"/>
+                        <Image Name="CatIcon" Grid.Column="0" VerticalAlignment="Center" local:CachedImage.Source="{Binding Path=Category.Icon}" local:CachedImage.DecodeHeight="70" Margin="0,0,10,0" Stretch="Uniform" Height="35" Width="35"/>
                         <TextBlock Name="CatText" Grid.ColumnSpan="2" VerticalAlignment="Center" Foreground="#f2f2f2" Text="{Binding Path=CategoryName}" TextTrimming="WordEllipsis">
                             <TextBlock.Style>
                                 <Style TargetType="{x:Type TextBlock}">
@@ -162,7 +163,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition/>
                                     </Grid.ColumnDefinitions>
-                                    <Image Grid.Column="0" VerticalAlignment="Center" Source="{Binding Path=Category.Icon}" Margin="0,0,10,0" Stretch="Uniform" Height="35" />
+                                    <Image Grid.Column="0" VerticalAlignment="Center" local:CachedImage.Source="{Binding Path=Category.Icon}" local:CachedImage.DecodeHeight="70" Margin="0,0,10,0" Stretch="Uniform" Height="35" />
                                     <TextBlock Grid.ColumnSpan="2" VerticalAlignment="Center" FontSize="18" FontWeight="SemiBold" Foreground="#f2f2f2" Text="{Binding Path=CategoryName}" >
                                         <TextBlock.Style>
                                             <Style TargetType="{x:Type TextBlock}">
@@ -698,7 +699,7 @@
                             <ComboBox.ItemTemplate>
                                 <DataTemplate >
                                     <StackPanel Orientation="Horizontal">
-                                        <Image Margin="0,0,5,0" VerticalAlignment="Center" Height="25" Source="{Binding Path=Icon}"/>
+                                        <Image Margin="0,0,5,0" VerticalAlignment="Center" Height="25" local:CachedImage.Source="{Binding Path=Icon}" local:CachedImage.DecodeHeight="50"/>
                                     <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="Medium" Text="{Binding Path=Name}"/>
                                     </StackPanel>
                                 </DataTemplate>
@@ -708,7 +709,7 @@
                             <ComboBox.ItemTemplate>
                                 <DataTemplate >
                                     <StackPanel Orientation="Horizontal">
-                                        <Image Margin="0,0,5,0" VerticalAlignment="Center" Height="25" Source="{Binding Path=Icon}"/>
+                                        <Image Margin="0,0,5,0" VerticalAlignment="Center" Height="25" local:CachedImage.Source="{Binding Path=Icon}" local:CachedImage.DecodeHeight="50"/>
                                     <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="Medium" Text="{Binding Path=Name}"/>
                                     </StackPanel>
                                 </DataTemplate>

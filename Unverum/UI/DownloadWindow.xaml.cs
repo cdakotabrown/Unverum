@@ -15,21 +15,13 @@ namespace Unverum
         {
             InitializeComponent();
             DownloadText.Text = $"{record.Title}\nSubmitted by {record.Owner.Name}";
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.UriSource = record.Image;
-            bitmap.EndInit();
-            Preview.Source = bitmap;
+            CachedImage.SetSource(Preview, record.Image);
         }
         public DownloadWindow(GameBananaRecord record)
         {
             InitializeComponent();
             DownloadText.Text = $"{record.Title}\nSubmitted by {record.Owner.Name}";
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.UriSource = record.Image;
-            bitmap.EndInit();
-            Preview.Source = bitmap;
+            CachedImage.SetSource(Preview, record.Image);
         }
         private void Yes_Click(object sender, RoutedEventArgs e)
         {
