@@ -6,6 +6,7 @@ Unverum downloads, installs, updates and manages mods for Unreal Engine 4 anime 
 
 ## What's new in this version
 
+- New **Characters** tab for Guilty Gear -Strive-: see which mod fills each character's color slots and parts, save presets, and browse a GameBanana marketplace of files that fit, with conflicts shown before you download.
 - Mod update checks work better with large mod lists. They're split into smaller requests and retried if GameBanana is slow, which should avoid the "504 (Gateway Timeout)" error.
 - Mod updates are only checked when you click Update Mods. To check on every launch again, set `"CheckModUpdatesOnLaunch": true` in Config.json while Unverum is closed.
 - Mods that were removed from GameBanana are skipped during update checks instead of stopping the whole check.
