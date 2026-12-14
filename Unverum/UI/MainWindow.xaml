@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:dd="urn:gong-wpf-dragdrop"
         xmlns:local="clr-namespace:Unverum"
+        xmlns:ui="clr-namespace:Unverum.UI"
         xmlns:fa5="http://schemas.fontawesome.com/icons/"
         Background="#131313"
         Title="Unverum" SizeChanged="OnResize"
@@ -558,6 +559,9 @@
                         </RichTextBox>
                     </Grid>
                 </TabItem.Content>
+            </TabItem>
+            <TabItem Name="Characters" Selector.Selected="OnCharactersTabSelected" FontSize="18" HorizontalAlignment="Center" Header="Characters">
+                <ui:CharacterView x:Name="CharacterPanel"/>
             </TabItem>
             <TabItem Name="ModBrowser" Selector.Selected="OnBrowserTabSelected" FontSize="18" HorizontalAlignment="Center" Header="Browse Mods">
                 <Grid>

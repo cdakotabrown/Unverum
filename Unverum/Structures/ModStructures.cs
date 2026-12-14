@@ -53,6 +53,8 @@ namespace Unverum
         public ObservableCollection<Mod> ModList { get; set; }
         public string CurrentLoadout { get; set; }
         public Dictionary<string, ObservableCollection<Mod>> Loadouts { get; set; }
+        /// <summary>Characters view presets: character -> preset name -> mod names.</summary>
+        public Dictionary<string, Dictionary<string, List<string>>> CharacterPresets { get; set; }
         public void DisableAllMods(string loadout)
         {
             foreach (var mod in Loadouts[loadout])

@@ -87,6 +87,45 @@ namespace Unverum
             return outcome;
         }
 
+        /// <summary>
+        /// Installs chosen files of one GameBanana mod into a single new mod folder (Characters tab plan).
+        /// The caller has already confirmed. Returns how many files were installed.
+        /// </summary>
+        public async Task<int> InstallFiles(int modId, System.Collections.Generic.IReadOnlyCollection<int> fileIds)
+        {
+            GameBananaAPIV4 item;
+            try
+            {
+                item = await Net.GetJsonAsync<GameBananaAPIV4>(new OneClickRequest("", "", "Mod", modId.ToString()).MetadataUrl);
+            }
+            catch (Exception e)
+            {
+                MessageBox.Show($"Error while fetching mod info from GameBanana: {Net.Describe(e)}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return 0;
+            }
+            var wanted = fileIds.Select(id => id.ToString()).ToHashSet();
+            var files = (item.Files ?? new()).Where(f => f?.Id != null && wanted.Contains(f.Id) && f.DownloadUrl != null && f.FileName != null).ToList();
+            var missing = wanted.Count - files.Count;
+            if (missing > 0)
+                Global.logger.WriteLine($"{missing} chosen file(s) of {item.Title} are no longer on GameBanana", LoggerType.Warning);
+            string destination = null;
+            var installed = 0;
+            foreach (var file in files)
+            {
+                if (await DownloadFile(file.DownloadUrl, file.FileName) != DownloadOutcome.Completed)
+                    continue;
+                var description = string.Join("; ", files.Select(f => f.Description).Where(d => !string.IsNullOrWhiteSpace(d)).Distinct());
+                var result = await ExtractFile(file.FileName, item.Game.Name.Replace(":", String.Empty), item.Title,
+                    () => CreateMetadata(item, description), destination);
+                if (result != null)
+                {
+                    destination = result;
+                    installed++;
+                }
+            }
+            return installed;
+        }
+
         private static async Task<OneClickTarget> GetData(OneClickRequest request)
         {
             try
@@ -135,9 +174,10 @@ namespace Unverum
             lastupdate = record.DateUpdated
         };
 
-        /// <summary>Extract a downloaded archive into a new mod folder. Returns whether anything was extracted.</summary>
+        /// <summary>Extract a downloaded archive into a new mod folder, or into <paramref name="into"/> if given.
+        /// Returns the folder it extracted into, or null if nothing was extracted.</summary>
         /// <param name="createMetadata">Builds the mod.json written when the archive doesn't include one.</param>
-        private static async Task<bool> ExtractFile(string fileName, string game, string title, Func<Metadata> createMetadata)
+        private static async Task<string> ExtractFile(string fileName, string game, string title, Func<Metadata> createMetadata, string into = null)
         {
             return await Task.Run(() =>
             {
@@ -155,10 +195,10 @@ namespace Unverum
                 }
                 string _ArchiveSource = $@"{Global.assemblyLocation}{Global.s}Downloads{Global.s}{fileName}";
                 string folderName = string.Concat(title.Split(Path.GetInvalidFileNameChars()));
-                string ArchiveDestination = $@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{game}{Global.s}{folderName}";
+                string ArchiveDestination = into ?? $@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{game}{Global.s}{folderName}";
                 // Find a unique destination if it already exists
                 var counter = 2;
-                while (Directory.Exists(ArchiveDestination))
+                while (into == null && Directory.Exists(ArchiveDestination))
                 {
                     ArchiveDestination = $@"{Global.assemblyLocation}{Global.s}Mods{Global.s}{game}{Global.s}{folderName} ({counter})";
                     ++counter;
@@ -208,11 +248,11 @@ namespace Unverum
                 if (!Directory.Exists(ArchiveDestination))
                 {
                     MessageBox.Show($"Didn't extract {fileName} due to improper format", "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return false;
+                    return null;
                 }
                 // Only delete if successfully extracted
                 File.Delete(_ArchiveSource);
-                return true;
+                return ArchiveDestination;
             });
         }
 

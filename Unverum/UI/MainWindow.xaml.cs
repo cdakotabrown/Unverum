@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -301,6 +301,7 @@ namespace Unverum
             ModGrid.ItemsSource = Global.ModList;
             Stats.Text = $"{Global.ModList.Count} mods • {scan.FileCount:N0} files • {StringConverters.FormatSize(scan.Bytes)} • v{version}";
             Global.config.Configs[Global.config.CurrentGame].ModList = Global.ModList;
+            CharacterPanel?.MarkStale();
             Global.logger.WriteLine("Refreshed!", LoggerType.Info);
         }
         /// <summary>Brings every loadout of the current game in line with the Mods folder.</summary>
@@ -1324,6 +1325,17 @@ namespace Unverum
         {
             browser.ActiveTab = AppTab.Manager;
             ApplyGameButtons(GameBox.SelectedIndex, GameFilterBox.SelectedIndex);
+            // The Characters tab may have switched mods on or off
+            ModGrid.Items.Refresh();
+        }
+        private async void OnCharactersTabSelected(object sender, RoutedEventArgs e)
+        {
+            // Same game context as the manager (Discord button, shortcuts)
+            browser.ActiveTab = AppTab.Manager;
+            ApplyGameButtons(GameBox.SelectedIndex, GameFilterBox.SelectedIndex);
+            CharacterPanel.CanEdit = () => managerState.IsIdle;
+            CharacterPanel.ModsChanged ??= () => ModGrid.Items.Refresh();
+            await CharacterPanel.ShowAsync();
         }
 
         private void BrowserRefresh(object sender, RoutedEventArgs e)

@@ -78,6 +78,11 @@ Drag rows to set priority (top wins), tick the mods you want, then click **Build
 ### Updating Mods
 Mods installed from GameBanana (via the Mod Browser or 1-click install) can be updated in place. Click **Check for Updates** to check every mod for the currently selected game.
 
+### Characters tab (Guilty Gear -Strive-)
+- **Slots:** one card per color slot and part (body, head, hat, weapon, fx, voice, bgm), showing which mod fills it. This comes from reading the paks, not from mod names. Save combinations as presets.
+- **Marketplace:** GameBanana files that fit each character, from a catalogue of what each file really replaces. Tick files to plan a loadout, see conflicts before downloading, then download only those files.
+- **Update catalog** fetches the latest catalogue. The catalogue is built by the scripts in `tools/gbcache`.
+
 ## Game Specific Functionalities
 ### Dragon Ball FighterZ
 Included in the Unverum download is Lean's materials that some DBFZ mods utilize. It would be best to keep that as the highest priority as enabled. Note that the Costume Patcher mod is integrated with Unverum. On setup, the exe is patched and the placeholder costume files are always placed as the lowest priority on build.

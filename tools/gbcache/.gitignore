@@ -1,0 +1,9 @@
+*.sqlite
+*.sqlite-journal
+*.json
+*.json.gz
+*.log
+*.txt
+report_*.md
+*.new
+__pycache__/

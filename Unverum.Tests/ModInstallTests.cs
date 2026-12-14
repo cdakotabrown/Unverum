@@ -12,10 +12,44 @@ namespace Unverum.Tests
     [Collection("GlobalAssemblyLocation")]
     public class ModInstallTests
     {
-        private static Task<bool> Extract(string fileName, string game, string title, Metadata metadata)
+        private static Task<string> Extract(string fileName, string game, string title, Metadata metadata, string into = null)
         {
             var extract = typeof(ModDownloader).GetMethod("ExtractFile", BindingFlags.NonPublic | BindingFlags.Static);
-            return (Task<bool>)extract.Invoke(null, new object[] { fileName, game, title, (Func<Metadata>)(() => metadata) });
+            return (Task<string>)extract.Invoke(null, new object[] { fileName, game, title, (Func<Metadata>)(() => metadata), into });
+        }
+
+        private static void Zip(string root, string name, params string[] entries)
+        {
+            using var zip = ZipFile.Open(Path.Combine(root, "Downloads", name), ZipArchiveMode.Create);
+            foreach (var entry in entries)
+                using (var w = new StreamWriter(zip.CreateEntry(entry).Open())) w.Write(entry);
+        }
+
+        [Fact]
+        public async Task SecondFileOfAModGoesIntoTheSameFolder()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "unverum-install-" + Guid.NewGuid().ToString("N"));
+            var saved = Global.assemblyLocation;
+            try
+            {
+                Global.assemblyLocation = root;
+                Directory.CreateDirectory(Path.Combine(root, "Downloads"));
+                Zip(root, "col06.zip", "Bombshell_06.pak");
+                Zip(root, "col11.zip", "Bombshell_11.pak");
+
+                var first = await Extract("col06.zip", "Guilty Gear -Strive-", "Bombshell May", new Metadata { submitter = "x" });
+                var second = await Extract("col11.zip", "Guilty Gear -Strive-", "Bombshell May", new Metadata { submitter = "x" }, first);
+
+                Assert.Equal(first, second);
+                Assert.True(File.Exists(Path.Combine(first, "Bombshell_06.pak")));
+                Assert.True(File.Exists(Path.Combine(first, "Bombshell_11.pak")));
+                Assert.Single(Directory.GetDirectories(Path.Combine(root, "Mods", "Guilty Gear -Strive-")));
+            }
+            finally
+            {
+                Global.assemblyLocation = saved;
+                try { Directory.Delete(root, true); } catch { }
+            }
         }
 
         [Fact]
@@ -36,8 +70,8 @@ namespace Unverum.Tests
                 var ok = await Extract("demo.zip", "Guilty Gear -Strive-", "Demo: Mod",
                     new Metadata { preview = new Uri("https://images.gamebanana.com/img/ss/mods/demo.jpg"), submitter = "someone" });
 
-                Assert.True(ok);
                 var mod = Path.Combine(root, "Mods", "Guilty Gear -Strive-", "Demo Mod");
+                Assert.Equal(mod, ok);
                 Assert.True(File.Exists(Path.Combine(mod, "Demo.pak")));
                 Assert.True(File.Exists(Path.Combine(mod, "Demo.sig")));
                 var metadata = JsonSerializer.Deserialize<Metadata>(File.ReadAllText(Path.Combine(mod, "mod.json")));

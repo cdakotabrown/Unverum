@@ -1,0 +1,98 @@
+name: GameBanana catalogue
+
+# Keeps the Characters tab's GameBanana catalogue current. Each run:
+#   1. restores the scraper database from the "catalog" pre-release (if there is one),
+#   2. syncs mods updated since the last run (apiv6 Mod/ByGame, newest first),
+#   3. on the weekly run, re-verifies every mod (catches deletions and edits),
+#   4. downloads and indexes up to MAX_FILES not-yet-indexed skin files, newest mods first
+#      (archives are extracted for .pak files only, listed, and deleted; nothing is executed),
+#   5. publishes catalog-strive.json.gz, the database and a change log to the "catalog" pre-release.
+# The release is a pre-release so the app's self-updater (releases/latest) never sees it.
+#
+# The schedule is off until GameBanana has been asked about scheduled bulk indexing.
+# Run it by hand from the Actions tab meanwhile.
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_files:
+        description: Most archives to download and index this run
+        default: '500'
+      verify:
+        description: Re-verify every mod (about 400 requests)
+        type: boolean
+        default: false
+  # schedule:
+  #   - cron: '17 6 * * *'      # daily incremental
+  #   - cron: '43 7 * * 0'      # Sunday: also verify
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MAX_FILES: ${{ inputs.max_files || '500' }}
+    defaults:
+      run:
+        working-directory: tools/gbcache
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install 7-Zip
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq p7zip-full
+
+      - name: Restore database
+        run: |
+          if gh release download catalog -p gbcache.sqlite.gz -D . 2>/dev/null; then
+            gunzip -f gbcache.sqlite.gz
+            echo "restored $(du -h gbcache.sqlite | cut -f1)"
+          else
+            echo "no published database yet: starting a fresh catalogue"
+          fi
+
+      - name: Sync
+        run: python -I gbcache.py sync
+
+      - name: Verify
+        if: inputs.verify || github.event.schedule == '43 7 * * 0'
+        run: python -I gbcache.py verify
+
+      - name: Index new skin files
+        # Stop indexing early enough to leave time for publishing
+        timeout-minutes: 270
+        continue-on-error: true
+        run: python -I gbcache.py index --root Skins --limit "$MAX_FILES" --yes
+
+      - name: Requirements for indexed mods
+        timeout-minutes: 30
+        continue-on-error: true
+        run: python -I gbcache.py extra --root Skins --indexed
+
+      - name: Export
+        if: always()
+        run: |
+          python -I export.py
+          python -I gbcache.py changes --days 8 > changes.txt || true
+          gzip -kf catalog.json && mv catalog.json.gz catalog-strive.json.gz
+          sqlite3 gbcache.sqlite 'vacuum' 2>/dev/null || true
+          gzip -kf gbcache.sqlite
+          ls -la catalog-strive.json.gz gbcache.sqlite.gz
+
+      - name: Publish
+        if: always()
+        run: |
+          if ! gh release view catalog >/dev/null 2>&1; then
+            gh release create catalog --prerelease --title "GameBanana catalogue" \
+              --notes "Data for Unverum's Characters tab. Updated by the GameBanana catalogue workflow; not an app release."
+          fi
+          gh release upload catalog catalog-strive.json.gz gbcache.sqlite.gz changes.txt --clobber
