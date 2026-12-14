@@ -26,8 +26,8 @@ namespace Unverum
 
     /// <summary>
     /// Reads which character slots and parts an asset path replaces, for games laid out like
-    /// Guilty Gear -Strive- (RED/Content/Chara/&lt;CODE&gt;/Costume01/...). The rules match L:\Unverum\CLAUDE.md
-    /// and Tools/gbcache/strive.py.
+    /// Guilty Gear -Strive- (RED/Content/Chara/&lt;CODE&gt;/Costume01/...). The rules match
+    /// tools/gbcache/strive.py.
     /// </summary>
     public static class SlotMap
     {
@@ -148,7 +148,9 @@ namespace Unverum
         }
 
         /// <summary>Footprint of a set of asset paths (from a pak or from the GameBanana catalogue).</summary>
-        public static ModFootprint FromAssets(IEnumerable<string> assetPaths, IReadOnlyList<string> unreadable = null)
+        /// <param name="pool">Optional: shares one string instance per distinct path across many footprints.</param>
+        public static ModFootprint FromAssets(IEnumerable<string> assetPaths, IReadOnlyList<string> unreadable = null,
+            Dictionary<string, string> pool = null)
         {
             var assets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var cells = new HashSet<SlotKey>();
@@ -157,11 +159,33 @@ namespace Unverum
                 var path = PakIndex.Normalize(raw);
                 if (SlotMap.IsIgnored(path) || !SlotMap.Loads(path))
                     continue;
+                if (pool != null)
+                {
+                    if (pool.TryGetValue(path, out var shared))
+                        path = shared;
+                    else
+                        pool[path] = path;
+                }
                 assets.Add(path);
                 if (SlotMap.Classify(path) is SlotKey cell)
                     cells.Add(cell);
             }
             return new ModFootprint(assets, cells, unreadable ?? Array.Empty<string>());
+        }
+
+        /// <summary>Footprint of several paks together (one GameBanana file).</summary>
+        public static ModFootprint Union(IEnumerable<ModFootprint> parts)
+        {
+            var assets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var cells = new HashSet<SlotKey>();
+            var unreadable = new List<string>();
+            foreach (var part in parts)
+            {
+                assets.UnionWith(part.Assets);
+                cells.UnionWith(part.Cells);
+                unreadable.AddRange(part.Unreadable);
+            }
+            return new ModFootprint(assets, cells, unreadable);
         }
 
         public bool Overlaps(ModFootprint other) =>

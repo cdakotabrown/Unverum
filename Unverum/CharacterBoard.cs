@@ -26,7 +26,8 @@ namespace Unverum
         [JsonPropertyName("assets")] public List<string> Assets { get; set; } = new();
 
         private ModFootprint footprint;
-        [JsonIgnore] public ModFootprint Footprint => footprint ??= ModFootprint.FromAssets(Assets);
+        /// <summary>What this pak replaces. After <see cref="Load"/> only this is kept; the raw <see cref="Assets"/> list is released.</summary>
+        [JsonIgnore] public ModFootprint Footprint => footprint ??= ModFootprint.FromAssets(Assets ?? new());
 
         /// <summary>The 1-click link Unverum handles for this file.</summary>
         [JsonIgnore] public string OneClickLine => $"{OneClickRequest.Scheme}https://gamebanana.com/mmdl/{FileId},Mod,{ModId}";
@@ -35,7 +36,18 @@ namespace Unverum
         {
             if (!File.Exists(path))
                 return new();
-            return JsonSerializer.Deserialize<List<CatalogEntry>>(File.ReadAllText(path)) ?? new();
+            List<CatalogEntry> entries;
+            using (var stream = File.OpenRead(path))
+                entries = JsonSerializer.Deserialize<List<CatalogEntry>>(stream) ?? new();
+            // The full catalogue repeats ~150k distinct paths about 1.4M times: share one string per path
+            // and keep only the footprint, so it costs tens of MB rather than most of a GB.
+            var pool = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in entries)
+            {
+                entry.footprint = ModFootprint.FromAssets(entry.Assets ?? new(), pool: pool);
+                entry.Assets = null;
+            }
+            return entries;
         }
     }
 
@@ -88,7 +100,7 @@ namespace Unverum
                     {
                         ModId = g.Key, FileId = f.Key, FileName = f.First().FileName, Description = f.First().FileDescription,
                         Size = f.First().Size, Paks = f.ToList(),
-                        Footprint = ModFootprint.FromAssets(f.SelectMany(p => p.Assets)),
+                        Footprint = ModFootprint.Union(f.Select(p => p.Footprint)),
                     }).OrderBy(f => f.FileName, StringComparer.OrdinalIgnoreCase).ToList(),
                 };
                 foreach (var file in mod.Files)

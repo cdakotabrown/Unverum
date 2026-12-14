@@ -237,3 +237,34 @@ public class CharacterBoardTests
         Assert.Equal((10, 20), (clashes[0].A.FileId, clashes[0].B.FileId));
     }
 }
+
+public class CatalogLoadTests
+{
+    [Fact]
+    public void LoadSharesPathsKeepsFootprintsAndUnionsFiles()
+    {
+        var path = System.IO.Path.GetTempFileName();
+        try
+        {
+            const string color = "RED/Content/Chara/MAY/Costume01/Material/Color03/MAY_base.uasset";
+            const string body = "RED/Content/Chara/MAY/Costume01/Mesh/may_body.uasset";
+            System.IO.File.WriteAllText(path, "[" +
+                $"{{\"mod_id\":1,\"file_id\":10,\"pak\":\"a.pak\",\"assets\":[\"{color}\"]}}," +
+                $"{{\"mod_id\":1,\"file_id\":10,\"pak\":\"b.pak\",\"assets\":[\"{body}\"]}}," +
+                $"{{\"mod_id\":2,\"file_id\":20,\"pak\":\"c.pak\",\"assets\":[\"{color}\",\"RED/Content/ShaderArchive-Global-PCD3D_SM5.ushaderbytecode\"]}}]");
+
+            var entries = CatalogEntry.Load(path);
+
+            Assert.All(entries, e => Assert.Null(e.Assets));
+            Assert.Same(entries[0].Footprint.Assets.Single(), entries[2].Footprint.Assets.Single());
+            var board = new CharacterBoard(new List<Mod>(), _ => ModFootprint.Empty, entries, _ => null);
+            var file = board.MarketFiles.Single(f => f.FileId == 10);
+            Assert.Equal(2, file.Footprint.Assets.Count);
+            Assert.Contains(new SlotKey("MAY", SlotKind.Body, 0), file.Footprint.Cells);
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
+    }
+}

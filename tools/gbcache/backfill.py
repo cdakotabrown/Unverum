@@ -4,7 +4,7 @@
   python -I backfill.py --status   files and GB left per character
   a file named STOP here           stop after the current chunk
 
-Order: MAY, then characters with the fewest enabled slots, then "Several Characters".
+Order: characters with the fewest enabled slots in coverage.json first, then "Several Characters".
 Failed files are retried on the next run.
 """
 import json, os, sqlite3, subprocess, sys, time
@@ -35,7 +35,7 @@ def todo(con, cat):
 
 
 def order():
-    """Characters by how empty they are in the user's library."""
+    """Characters by how empty they are in the local library (coverage.json, if present), else by name."""
     try:
         cov = json.load(open(os.path.join(HERE, 'coverage.json'), encoding='utf-8'))['chars']
     except (OSError, ValueError):
@@ -45,9 +45,8 @@ def order():
         slots = len([s for s in c.get('slots', {}) if s.isdigit() and int(s) <= 16])
         body = bool(c.get('parts', {}).get('body'))
         return (slots + (4 if body else 0), char)
-    # May is the current focus; then the emptiest characters
-    chars = sorted((c for c in CHAR2CAT if c not in ('SEVERAL', 'MAY')), key=emptiness)
-    return ['MAY'] + chars + ['SEVERAL']
+    chars = sorted((c for c in CHAR2CAT if c != 'SEVERAL'), key=emptiness)
+    return chars + ['SEVERAL']
 
 
 def status(con):
